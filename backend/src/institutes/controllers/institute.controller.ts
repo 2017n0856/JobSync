@@ -25,17 +25,23 @@ import { CreateInstituteDto } from '../domain/dtos/create-institute.dto';
 import { UpdateInstituteDto } from '../domain/dtos/update-institute.dto';
 import { InstituteResponseDto } from '../domain/dtos/institute-response.dto';
 import { GetInstitutesQueryDto } from '../domain/dtos/get-institutes-query.dto';
+import { TaskStatsService } from '../../task/services/task-stats.service';
+import { TaskSummaryDto } from '../../task/domain/dtos/task-summary.dto';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { HttpMethodGuard } from '../../common/guards/http-method.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Role } from '../../users/domain/enums/role.enum';
 
 @ApiTags('Institute')
 @ApiBearerAuth()
 @Controller('institute')
-@UseGuards(JwtAuthGuard, HttpMethodGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, HttpMethodGuard)
 export class InstituteController {
-  constructor(private readonly instituteService: InstituteService) {}
+  constructor(
+    private readonly instituteService: InstituteService,
+    private readonly taskStats: TaskStatsService,
+  ) {}
 
   @Post()
   @HttpCode(HttpStatus.CREATED)
@@ -55,6 +61,15 @@ export class InstituteController {
     @Body() createInstituteDto: CreateInstituteDto,
   ): Promise<InstituteResponseDto> {
     return await this.instituteService.createInstitute(createInstituteDto);
+  }
+
+  @Get(':id/summary')
+  @ApiOperation({ summary: "Totals for this institute's clients and their tasks" })
+  @ApiParam({ name: 'id', description: 'Institute ID' })
+  @ApiResponse({ status: 200, type: TaskSummaryDto })
+  async getSummary(@Param('id', ParseIntPipe) id: number): Promise<TaskSummaryDto> {
+    await this.instituteService.findInstituteById(id);
+    return this.taskStats.summary({ instituteId: id });
   }
 
   @Get(':id')

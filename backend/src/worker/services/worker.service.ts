@@ -9,21 +9,16 @@ import { Worker } from '../domain/entities/worker.entity';
 export class WorkerService {
   constructor(private readonly workerRepository: WorkerRepository) {}
 
-  async create(createWorkerDto: CreateWorkerDto): Promise<Worker> {
-    const existingWorker = await this.workerRepository.findByName(
-      createWorkerDto.name,
-    );
-    if (existingWorker) {
-      throw new ConflictException('Worker with this name already exists');
+  async create(dto: CreateWorkerDto): Promise<Worker> {
+    if (await this.workerRepository.findByName(dto.name)) {
+      throw new ConflictException(`Worker with name '${dto.name}' already exists`);
     }
-
-    return await this.workerRepository.create(createWorkerDto);
+    await this.assertPhoneFree(dto.phoneNumber);
+    return this.workerRepository.create(dto);
   }
 
-  async findAll(
-    filters?: GetWorkerQueryDto,
-  ): Promise<{ workers: Worker[]; total: number; page: number; limit: number }> {
-    return await this.workerRepository.findAll(filters);
+  async findAll(filters?: GetWorkerQueryDto) {
+    return this.workerRepository.findAll(filters);
   }
 
   async findById(id: number): Promise<Worker> {
@@ -34,23 +29,43 @@ export class WorkerService {
     return worker;
   }
 
-  async update(id: number, updateWorkerDto: UpdateWorkerDto): Promise<Worker> {
-    const existingWorker = await this.workerRepository.findById(id);
-    if (!existingWorker) {
-      throw new NotFoundException(`Worker with ID ${id} not found`);
-    }
+  async getBankDetails(id: number): Promise<{ bankDetails?: string }> {
+    const worker = await this.findById(id);
+    return { bankDetails: worker.bankDetails ?? undefined };
+  }
 
-    const updatedWorker = await this.workerRepository.update(id, updateWorkerDto);
-    if (!updatedWorker) {
-      throw new NotFoundException(`Worker with ID ${id} not found`);
+  async update(id: number, dto: UpdateWorkerDto): Promise<Worker> {
+    const existing = await this.findById(id);
+    if (dto.name && dto.name !== existing.name) {
+      if (await this.workerRepository.findByName(dto.name)) {
+        throw new ConflictException(`Worker with name '${dto.name}' already exists`);
+      }
     }
-    return updatedWorker;
+    if (dto.phoneNumber && dto.phoneNumber !== existing.phoneNumber) {
+      await this.assertPhoneFree(dto.phoneNumber);
+    }
+    return this.workerRepository.update(id, dto);
   }
 
   async delete(id: number): Promise<void> {
-    const deleted = await this.workerRepository.delete(id);
-    if (!deleted) {
-      throw new NotFoundException(`Worker with ID ${id} not found`);
+    await this.findById(id);
+    const taskCount = await this.workerRepository.countTasks(id);
+    if (taskCount > 0) {
+      throw new ConflictException(
+        `Worker has ${taskCount} task(s). Reassign them first.`,
+      );
+    }
+    await this.workerRepository.delete(id);
+  }
+
+  /** Names like "Awais" / "Awais2" can be different people, but a phone number is one person. */
+  private async assertPhoneFree(phoneNumber?: string): Promise<void> {
+    if (!phoneNumber) return;
+    const other = await this.workerRepository.findByPhone(phoneNumber);
+    if (other) {
+      throw new ConflictException(
+        `Phone number already used by worker '${other.name}'`,
+      );
     }
   }
 }

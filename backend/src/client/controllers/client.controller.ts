@@ -9,22 +9,26 @@ import {
   Query,
   ParseIntPipe,
   UseGuards,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import {
   ApiTags,
   ApiOperation,
   ApiResponse,
   ApiParam,
-  ApiQuery,
   ApiBearerAuth,
 } from '@nestjs/swagger';
 import { ClientService } from '../services/client.service';
 import { CreateClientDto } from '../domain/dtos/create-client.dto';
 import { UpdateClientDto } from '../domain/dtos/update-client.dto';
 import { GetClientQueryDto } from '../domain/dtos/get-clients-query.dto';
-import { ClientResponseDto } from '../domain/dtos/client-response.dto';
+import { ClientCredentialsDto } from '../domain/dtos/client-credentials.dto';
 import { Client } from '../domain/entities/client.entity';
+import { TaskStatsService } from '../../task/services/task-stats.service';
+import { TaskSummaryDto } from '../../task/domain/dtos/task-summary.dto';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
 import { HttpMethodGuard } from '../../common/guards/http-method.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Role } from '../../users/domain/enums/role.enum';
@@ -32,182 +36,73 @@ import { Role } from '../../users/domain/enums/role.enum';
 @ApiTags('Client')
 @ApiBearerAuth()
 @Controller('client')
-@UseGuards(JwtAuthGuard, HttpMethodGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, HttpMethodGuard)
 export class ClientController {
-  constructor(private readonly clientService: ClientService) {}
+  constructor(
+    private readonly clientService: ClientService,
+    private readonly taskStats: TaskStatsService,
+  ) {}
 
   @Post()
   @Roles(Role.ADMIN)
-  @ApiOperation({
-    summary: 'Create a new client',
-    description:
-      'Creates a new client with the provided information. Client names must be unique.',
-  })
-  @ApiResponse({
-    status: 201,
-    description: 'Client created successfully',
-    type: ClientResponseDto,
-    content: {
-      'application/json': {
-        example: ClientResponseDto.example(),
-      },
-    },
-  })
-  @ApiResponse({
-    status: 409,
-    description: 'Client with this name already exists',
-  })
-  @ApiResponse({ status: 400, description: 'Invalid input data' })
-  async create(
-    @Body() createClientDto: CreateClientDto,
-  ): Promise<ClientResponseDto> {
-    const client = await this.clientService.create(createClientDto);
-    return this.mapToResponseDto(client);
+  @ApiOperation({ summary: 'Create a client' })
+  @ApiResponse({ status: 201, type: Client })
+  @ApiResponse({ status: 409, description: 'Client name already exists' })
+  async create(@Body() dto: CreateClientDto): Promise<Client> {
+    return this.clientService.create(dto);
   }
 
   @Get()
-  @ApiOperation({
-    summary: 'Get all clients with optional filters and pagination',
-    description:
-      'Retrieves a list of all clients. Supports filtering by name, country (input), and institute name.',
-  })
-  @ApiQuery({
-    name: 'name',
-    required: false,
-    description: 'Filter by client name (case-insensitive substring)',
-    example: 'Acme',
-  })
-  @ApiQuery({
-    name: 'country',
-    required: false,
-    description: 'Filter by country (input, case-insensitive substring)',
-    example: 'United',
-  })
-  @ApiQuery({
-    name: 'instituteName',
-    required: false,
-    description: 'Filter by institute name (case-insensitive substring)',
-    example: 'University',
-  })
-  @ApiQuery({
-    name: 'page',
-    required: false,
-    description: 'Page number (default: 1)',
-    type: Number,
-  })
-  @ApiQuery({
-    name: 'limit',
-    required: false,
-    description: 'Items per page (default: 10, max: 100)',
-    type: Number,
-  })
-  @ApiResponse({
-    status: 200,
-    description: 'List of clients retrieved successfully',
-    type: [ClientResponseDto],
-    content: {
-      'application/json': {
-        example: [ClientResponseDto.example()],
-      },
-    },
-  })
-  async findAll(
-    @Query() filters: GetClientQueryDto,
-  ): Promise<{ clients: ClientResponseDto[]; total: number; page: number; limit: number }> {
-    const result = await this.clientService.findAll(filters);
-    return {
-      clients: result.clients.map((client) => this.mapToResponseDto(client)),
-      total: result.total,
-      page: result.page,
-      limit: result.limit,
-    };
+  @ApiOperation({ summary: 'List clients with filters and pagination' })
+  async findAll(@Query() filters: GetClientQueryDto) {
+    return this.clientService.findAll(filters);
   }
 
   @Get(':id')
-  @ApiOperation({
-    summary: 'Get a client by ID',
-    description: 'Retrieves a specific client by their unique identifier.',
-  })
-  @ApiParam({ name: 'id', description: 'Client ID', example: 1 })
-  @ApiResponse({
-    status: 200,
-    description: 'Client found successfully',
-    type: ClientResponseDto,
-    content: {
-      'application/json': {
-        example: ClientResponseDto.example(),
-      },
-    },
-  })
+  @ApiOperation({ summary: 'Get a client' })
+  @ApiParam({ name: 'id' })
   @ApiResponse({ status: 404, description: 'Client not found' })
-  async findById(
+  async findById(@Param('id', ParseIntPipe) id: number): Promise<Client> {
+    return this.clientService.findById(id);
+  }
+
+  @Get(':id/summary')
+  @ApiOperation({ summary: 'Totals for this client: tasks, billed, received, outstanding' })
+  @ApiParam({ name: 'id' })
+  @ApiResponse({ status: 200, type: TaskSummaryDto })
+  async summary(@Param('id', ParseIntPipe) id: number): Promise<TaskSummaryDto> {
+    await this.clientService.findById(id);
+    return this.taskStats.summary({ clientId: id });
+  }
+
+  @Get(':id/credentials')
+  @Roles(Role.ADMIN)
+  @ApiOperation({ summary: 'Get decrypted student portal credentials (admin only)' })
+  @ApiParam({ name: 'id' })
+  @ApiResponse({ status: 200, type: ClientCredentialsDto })
+  async getCredentials(
     @Param('id', ParseIntPipe) id: number,
-  ): Promise<ClientResponseDto> {
-    const client = await this.clientService.findById(id);
-    return this.mapToResponseDto(client);
+  ): Promise<ClientCredentialsDto> {
+    return this.clientService.getCredentials(id);
   }
 
   @Put(':id')
   @Roles(Role.ADMIN, Role.EDITOR)
-  @ApiOperation({
-    summary: 'Update a client by ID',
-    description:
-      'Updates an existing client with the provided information. Client names must remain unique.',
-  })
-  @ApiParam({ name: 'id', description: 'Client ID', example: 1 })
-  @ApiResponse({
-    status: 200,
-    description: 'Client updated successfully',
-    type: ClientResponseDto,
-    content: {
-      'application/json': {
-        example: ClientResponseDto.example(),
-      },
-    },
-  })
-  @ApiResponse({ status: 404, description: 'Client not found' })
-  @ApiResponse({
-    status: 409,
-    description: 'Client with this name already exists',
-  })
-  @ApiResponse({ status: 400, description: 'Invalid input data' })
+  @ApiOperation({ summary: 'Update a client' })
+  @ApiParam({ name: 'id' })
   async update(
     @Param('id', ParseIntPipe) id: number,
-    @Body() updateClientDto: UpdateClientDto,
-  ): Promise<ClientResponseDto> {
-    const client = await this.clientService.update(id, updateClientDto);
-    return this.mapToResponseDto(client);
+    @Body() dto: UpdateClientDto,
+  ): Promise<Client> {
+    return this.clientService.update(id, dto);
   }
 
   @Delete(':id')
   @Roles(Role.ADMIN)
-  @ApiOperation({
-    summary: 'Delete a client by ID',
-    description: 'Permanently deletes a client and all associated data.',
-  })
-  @ApiParam({ name: 'id', description: 'Client ID', example: 1 })
-  @ApiResponse({ status: 200, description: 'Client deleted successfully' })
-  @ApiResponse({ status: 404, description: 'Client not found' })
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Delete a client (blocked if the client has tasks)' })
+  @ApiParam({ name: 'id' })
   async delete(@Param('id', ParseIntPipe) id: number): Promise<void> {
     await this.clientService.delete(id);
-  }
-
-  private mapToResponseDto(client: Client): ClientResponseDto {
-    return {
-      id: client.id,
-      name: client.name,
-      country: client.country,
-      phoneNumber: client.phoneNumber,
-      email: client.email,
-      currency: client.currency,
-      instituteId: client.instituteId,
-      institute: client.institute
-        ? {
-            id: client.institute.id,
-            name: client.institute.name,
-          }
-        : undefined,
-      metadata: client.metadata,
-    };
   }
 }

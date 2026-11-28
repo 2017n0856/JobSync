@@ -8,62 +8,60 @@ import {
   UpdateDateColumn,
   Index,
 } from 'typeorm';
-import { IsEmail, IsOptional, IsString, IsEnum, IsJSON } from 'class-validator';
+import { Exclude, Expose } from 'class-transformer';
 import { Country } from '../../../common/enums/country.enum';
 import { Currency } from '../../../common/enums/currency.enum';
 import { Institute } from '../../../institutes/domain/entities/institute.entity';
-import { IsPhoneNumber } from '../../../common/validators/phone.validator';
+import { encryptedTransformer } from '../../../common/crypto/encryption';
 
 @Entity('client')
-@Index(['name'], { unique: true })
+@Index('IDX_client_name_trgm', { synchronize: false }) // GIN pg_trgm, created in migration
 export class Client {
   @PrimaryGeneratedColumn()
   id: number;
 
-  @Column({ type: 'varchar', length: 50 })
-  @IsString()
+  @Index({ unique: true })
+  @Column({ type: 'varchar', length: 100 })
   name: string;
 
-  @Column({
-    type: 'enum',
-    enum: Country,
-    nullable: true,
-    default: Country.AUSTRALIA,
-  })
-  @IsEnum(Country)
-  @IsOptional()
+  @Column({ type: 'enum', enum: Country, nullable: true })
   country?: Country;
 
   @Column({ name: 'phone_number', type: 'varchar', length: 20, nullable: true })
-  @IsPhoneNumber()
-  @IsOptional()
   phoneNumber?: string;
 
-  @Column({ type: 'varchar', length: 50, nullable: true })
-  @IsEmail()
-  @IsOptional()
+  @Column({ type: 'varchar', length: 100, nullable: true })
   email?: string;
 
-  @Column({
-    type: 'enum',
-    enum: Currency,
-    default: Currency.AUD,
-    nullable: true,
-  })
-  @IsEnum(Currency)
-  @IsOptional()
+  /** Default currency used when creating a task for this client. */
+  @Column({ type: 'enum', enum: Currency, nullable: true, default: Currency.AUD })
   currency?: Currency;
 
+  @Index()
   @Column({ name: 'institute_id', type: 'int', nullable: true })
   instituteId?: number;
 
-  @ManyToOne(() => Institute, { nullable: true })
+  @ManyToOne(() => Institute, { nullable: true, onDelete: 'SET NULL' })
   @JoinColumn({ name: 'institute_id' })
   institute?: Institute;
 
+  /** Student portal login. Encrypted at rest, only returned by GET /client/:id/credentials. */
+  @Exclude()
+  @Column({ name: 'portal_username', type: 'text', nullable: true, transformer: encryptedTransformer })
+  portalUsername?: string;
+
+  @Exclude()
+  @Column({ name: 'portal_password', type: 'text', nullable: true, transformer: encryptedTransformer })
+  portalPassword?: string;
+
+  @Column({ name: 'portal_url', type: 'varchar', length: 255, nullable: true })
+  portalUrl?: string;
+
+  /** false = archived (no longer working with us). Hidden from lists by default. */
+  @Column({ name: 'is_active', type: 'boolean', default: true })
+  isActive: boolean;
+
   @Column({ type: 'json', nullable: true })
-  @IsJSON()
-  @IsOptional()
   metadata?: Record<string, any>;
 
   @CreateDateColumn({ name: 'created_at' })
@@ -71,4 +69,9 @@ export class Client {
 
   @UpdateDateColumn({ name: 'updated_at' })
   updatedAt: Date;
+
+  @Expose()
+  get hasPortalCredentials(): boolean {
+    return !!(this.portalUsername || this.portalPassword);
+  }
 }

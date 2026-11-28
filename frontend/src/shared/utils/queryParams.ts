@@ -1,5 +1,5 @@
-export const formatQueryParams = (params: Record<string, any>): Record<string, any> => {
-  const formatted: Record<string, any> = {}
+export const formatQueryParams = (params: Record<string, unknown>): Record<string, string | number> => {
+  const formatted: Record<string, string | number> = {}
   
   Object.keys(params).forEach(key => {
     const value = params[key]
@@ -12,7 +12,7 @@ export const formatQueryParams = (params: Record<string, any>): Record<string, a
       } else if (typeof value === 'string') {
         formatted[key] = value.trim()
       } else {
-        formatted[key] = value
+        formatted[key] = String(value)
       }
     }
   })
@@ -20,7 +20,7 @@ export const formatQueryParams = (params: Record<string, any>): Record<string, a
   return formatted
 }
 
-export const buildQueryString = (params: Record<string, any>): string => {
+export const buildQueryString = (params: Record<string, unknown>): string => {
   const formatted = formatQueryParams(params)
   const searchParams = new URLSearchParams()
   

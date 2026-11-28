@@ -1,17 +1,41 @@
-import { NestFactory } from '@nestjs/core';
-import { ValidationPipe } from '@nestjs/common';
+import { NestFactory, Reflector } from '@nestjs/core';
+import { ClassSerializerInterceptor, Logger, ValidationPipe } from '@nestjs/common';
 import { SwaggerModule, DocumentBuilder } from '@nestjs/swagger';
 import { AppModule } from './app.module';
+import { AllExceptionsFilter } from './common/filters/http-exception.filter';
+import { assertEncryptionKey } from './common/crypto/encryption';
+import { requestContextMiddleware } from './common/request-context';
+
+const PLACEHOLDER_SECRETS = ['your-super-secret-jwt-key-here', 'your-secret-key'];
+
+function assertRequiredEnv() {
+  const jwtSecret = process.env.JWT_SECRET;
+  if (!jwtSecret || PLACEHOLDER_SECRETS.includes(jwtSecret) || jwtSecret.length < 32) {
+    throw new Error(
+      'JWT_SECRET must be set to a random value of at least 32 characters (see env.example).',
+    );
+  }
+  assertEncryptionKey();
+}
 
 async function bootstrap() {
   const app = await NestFactory.create(AppModule, {
-    logger: ['log', 'error', 'warn'], // This preserves colors while filtering debug/verbose
+    logger: ['log', 'error', 'warn'],
   });
+  assertRequiredEnv();
 
-  // Enable CORS
-  app.enableCors();
+  // Gives the audit log access to the signed-in user.
+  app.use(requestContextMiddleware);
 
-  // Global validation pipe
+  const apiPrefix = process.env.API_PREFIX || 'api/v1';
+  app.setGlobalPrefix(apiPrefix);
+
+  const corsOrigins = (process.env.CORS_ORIGIN || 'http://localhost:5173')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+  app.enableCors({ origin: corsOrigins, credentials: true });
+
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,
@@ -19,67 +43,25 @@ async function bootstrap() {
       transform: true,
     }),
   );
+  // Strips @Exclude() fields (passwords, portal credentials, bank details) from every response.
+  app.useGlobalInterceptors(new ClassSerializerInterceptor(app.get(Reflector)));
+  app.useGlobalFilters(new AllExceptionsFilter());
 
-  // Swagger configuration
   const config = new DocumentBuilder()
     .setTitle('JobSync API')
-    .setDescription('JobSync Backend API with NestJS, PostgreSQL, and Redis')
+    .setDescription('JobSync backend: clients, workers, tasks, institutes')
     .setVersion('1.0')
     .addBearerAuth()
     .build();
-
-  const document = SwaggerModule.createDocument(app, config);
-  SwaggerModule.setup('docs', app, document);
+  SwaggerModule.setup('docs', app, SwaggerModule.createDocument(app, config));
 
   const port = process.env.PORT || 3000;
   await app.listen(port);
 
-  // Color codes for beautiful console output
-  const colors = {
-    reset: '\x1b[0m',
-    bright: '\x1b[1m',
-    dim: '\x1b[2m',
-    underscore: '\x1b[4m',
-    blink: '\x1b[5m',
-    reverse: '\x1b[7m',
-    hidden: '\x1b[8m',
-    fg: {
-      black: '\x1b[30m',
-      red: '\x1b[31m',
-      green: '\x1b[32m',
-      yellow: '\x1b[33m',
-      blue: '\x1b[34m',
-      magenta: '\x1b[35m',
-      cyan: '\x1b[36m',
-      white: '\x1b[37m',
-    },
-    bg: {
-      black: '\x1b[40m',
-      red: '\x1b[41m',
-      green: '\x1b[42m',
-      yellow: '\x1b[43m',
-      blue: '\x1b[44m',
-      magenta: '\x1b[45m',
-      cyan: '\x1b[46m',
-      white: '\x1b[47m',
-    },
-  };
-
-  console.log('\n' + '='.repeat(60));
-  console.log(
-    `${colors.fg.cyan}${colors.bright}🚀 JobSync API Server Started Successfully!${colors.reset}`,
-  );
-  console.log('='.repeat(60));
-  console.log(
-    `${colors.fg.green}${colors.bright}📍 Application URL:${colors.reset} ${colors.fg.yellow}http://localhost:${port}${colors.reset}`,
-  );
-  console.log(
-    `${colors.fg.green}${colors.bright}📚 Swagger Docs:${colors.reset}    ${colors.fg.yellow}http://localhost:${port}/docs${colors.reset}`,
-  );
-  console.log(
-    `${colors.fg.green}${colors.bright}🔧 Modules Loaded:${colors.reset}    ${colors.fg.yellow}Auth, Users, Institutes${colors.reset}`,
-  );
-  console.log('='.repeat(60) + '\n');
+  const logger = new Logger('Bootstrap');
+  logger.log(`API:     http://localhost:${port}/${apiPrefix}`);
+  logger.log(`Swagger: http://localhost:${port}/docs`);
+  logger.log(`CORS:    ${corsOrigins.join(', ')}`);
 }
 
 bootstrap();

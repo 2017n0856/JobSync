@@ -1,84 +1,11 @@
 import { useState, useEffect } from 'react'
-import { NavLink } from 'react-router-dom'
+import { NavLink, useLocation } from 'react-router-dom'
 import { Layout, Menu, Avatar, Button, Typography, Drawer } from 'antd'
-import { 
-  HomeOutlined,
-  UserOutlined, 
-  TeamOutlined, 
-  FileTextOutlined, 
-  BankOutlined, 
-  BarChartOutlined, 
-  LogoutOutlined,
-  MenuOutlined,
-  CloseOutlined
-} from '@ant-design/icons'
-import styled from 'styled-components'
+import { HomeOutlined, UserOutlined, TeamOutlined, FileTextOutlined, BankOutlined, LogoutOutlined, MenuOutlined, CloseOutlined, SettingOutlined, SafetyOutlined, WalletOutlined } from '@ant-design/icons'
 import { useAuthStore } from '../../../app/store/authStore'
 
 const { Sider } = Layout
 const { Text } = Typography
-
-const StyledSider = styled(Sider)`
-  height: 100vh;
-  position: fixed;
-  left: 0;
-  top: 0;
-  z-index: 1000;
-  
-  .ant-layout-sider-children {
-    display: flex;
-    flex-direction: column;
-    height: 100vh;
-  }
-
-  @media (max-width: 768px) {
-    display: none;
-  }
-`
-
-const MobileMenuButton = styled(Button)`
-  position: fixed;
-  top: 16px;
-  left: 16px;
-  z-index: 1001;
-  display: none;
-  
-  @media (max-width: 768px) {
-    display: flex;
-  }
-`
-
-const MobileDrawer = styled(Drawer)`
-  .ant-drawer-body {
-    padding: 0;
-  }
-`
-
-const Logo = styled.div`
-  height: 64px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: white;
-  font-size: 20px;
-  font-weight: bold;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-`
-
-const UserSection = styled.div`
-  padding: 16px;
-  border-top: 1px solid rgba(255, 255, 255, 0.1);
-  margin-top: auto;
-  position: sticky;
-  bottom: 0;
-  background: #001529;
-`
-
-const UserInfo = styled.div`
-  display: flex;
-  align-items: center;
-  margin-bottom: 12px;
-`
 
 const navigation = [
   { key: '/dashboard', icon: <HomeOutlined />, label: 'Dashboard' },
@@ -86,10 +13,13 @@ const navigation = [
   { key: '/workers', icon: <TeamOutlined />, label: 'Workers' },
   { key: '/tasks', icon: <FileTextOutlined />, label: 'Tasks' },
   { key: '/institutes', icon: <BankOutlined />, label: 'Institutes' },
-  { key: '/stats', icon: <BarChartOutlined />, label: 'Stats' },
+  { key: '/payments', icon: <WalletOutlined />, label: 'Payments' },
+  { key: '/settings', icon: <SettingOutlined />, label: 'Settings' },
+  { key: '/users', icon: <SafetyOutlined />, label: 'Users', adminOnly: true },
 ]
 
 export default function Sidebar() {
+  const { pathname } = useLocation()
   const { user, logout } = useAuthStore()
   const [mobileDrawerVisible, setMobileDrawerVisible] = useState(false)
   const [isMobile, setIsMobile] = useState(false)
@@ -110,10 +40,8 @@ export default function Sidebar() {
     setMobileDrawerVisible(false)
   }
 
-  const getSelectedKey = () => {
-    const path = window.location.pathname
-    return path === '/dashboard' ? '/dashboard' : path
-  }
+  // Highlight the section for nested pages too, e.g. /clients/12 -> /clients
+  const getSelectedKey = () => '/' + (pathname.split('/')[1] || 'dashboard')
 
   const handleNavClick = () => {
     if (isMobile) {
@@ -123,13 +51,13 @@ export default function Sidebar() {
 
   const renderSidebarContent = () => (
     <>
-      <Logo>JobSync</Logo>
+      <div className="sidebar-logo">JobSync</div>
       
       <Menu
         theme="dark"
         mode="inline"
         selectedKeys={[getSelectedKey()]}
-        items={navigation.map(item => ({
+        items={navigation.filter((item) => !item.adminOnly || user?.role === 'admin').map(item => ({
           key: item.key,
           icon: item.icon,
           label: <NavLink to={item.key} onClick={handleNavClick}>{item.label}</NavLink>,
@@ -137,8 +65,8 @@ export default function Sidebar() {
         style={{ flex: 1, borderRight: 0 }}
       />
 
-      <UserSection>
-        <UserInfo>
+      <div className="sidebar-user">
+        <div className="sidebar-user-info">
           <Avatar 
             size={32} 
             icon={<UserOutlined />}
@@ -152,7 +80,7 @@ export default function Sidebar() {
               @{user?.username}
             </Text>
           </div>
-        </UserInfo>
+        </div>
         <Button
           type="text"
           icon={<LogoutOutlined />}
@@ -161,24 +89,25 @@ export default function Sidebar() {
         >
           Logout
         </Button>
-      </UserSection>
+      </div>
     </>
   )
 
   return (
     <>
-      <MobileMenuButton
+      <Button
+        className="sidebar-mobile-button"
         type="primary"
         icon={<MenuOutlined />}
         onClick={() => setMobileDrawerVisible(true)}
         size="large"
       />
       
-      <StyledSider width={250} theme="dark">
+      <Sider width={250} theme="dark" className="sidebar">
         {renderSidebarContent()}
-      </StyledSider>
+      </Sider>
 
-      <MobileDrawer
+      <Drawer
         title={
           <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
             <span style={{ color: 'white' }}>JobSync</span>
@@ -194,13 +123,15 @@ export default function Sidebar() {
         onClose={() => setMobileDrawerVisible(false)}
         open={mobileDrawerVisible}
         width={250}
-        bodyStyle={{ padding: 0, backgroundColor: '#001529' }}
-        headerStyle={{ backgroundColor: '#001529', borderBottom: '1px solid rgba(255, 255, 255, 0.1)' }}
+        styles={{
+          body: { padding: 0, backgroundColor: '#001529' },
+          header: { backgroundColor: '#001529', borderBottom: '1px solid rgba(255, 255, 255, 0.1)' },
+        }}
       >
         <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
           {renderSidebarContent()}
         </div>
-      </MobileDrawer>
+      </Drawer>
     </>
   )
 } 

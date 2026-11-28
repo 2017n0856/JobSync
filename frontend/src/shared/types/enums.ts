@@ -23,6 +23,7 @@ export enum Currency {
   EUR = 'EUR',
   KWD = 'KWD',
   AED = 'AED',
+  PLN = 'PLN',
 }
 
 export enum TaskType {
@@ -51,3 +52,32 @@ export enum TaskType {
   EXAM = 'Exam',
   OTHER = 'Other',
 } 
+export enum TaskStatus {
+  PENDING = 'pending',
+  ASSIGNED = 'assigned',
+  IN_PROGRESS = 'in_progress',
+  SUBMITTED = 'submitted',
+  CANCELLED = 'cancelled',
+}
+
+export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
+  [TaskStatus.PENDING]: 'Not assigned',
+  [TaskStatus.ASSIGNED]: 'Assigned',
+  [TaskStatus.IN_PROGRESS]: 'In progress',
+  [TaskStatus.SUBMITTED]: 'Submitted',
+  [TaskStatus.CANCELLED]: 'Cancelled',
+}
+
+export const TASK_STATUS_COLORS: Record<TaskStatus, string> = {
+  [TaskStatus.PENDING]: 'default',
+  [TaskStatus.ASSIGNED]: 'blue',
+  [TaskStatus.IN_PROGRESS]: 'gold',
+  [TaskStatus.SUBMITTED]: 'green',
+  [TaskStatus.CANCELLED]: 'red',
+}
+
+export enum Role {
+  VIEWER = 'viewer',
+  EDITOR = 'editor',
+  ADMIN = 'admin',
+}

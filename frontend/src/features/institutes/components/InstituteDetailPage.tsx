@@ -1,432 +1,163 @@
-import { useState, useEffect } from 'react'
-import { useParams, useNavigate } from 'react-router-dom'
-import { 
-  Card, 
-  Typography, 
-  Button, 
-  Descriptions, 
-  Modal, 
-  message,
-  Form,
-  Input,
-  Space
-} from 'antd'
-import { 
-  EditOutlined, 
-  SaveOutlined, 
-  CloseOutlined, 
-  DeleteOutlined,
-  ArrowLeftOutlined,
-  PlusOutlined,
-  MinusCircleOutlined
-} from '@ant-design/icons'
-import styled from 'styled-components'
-import { useInstituteStore } from '../../../app/store/instituteStore'
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Button, Card, Descriptions, Empty, Popconfirm, Result, Segmented, Skeleton, Space, Tabs } from 'antd'
+import { ArrowLeftOutlined, DeleteOutlined, EditOutlined } from '@ant-design/icons'
+import PageHeader from '../../../shared/components/common/PageHeader'
+import StatGrid from '../../../shared/components/common/StatGrid'
+import SearchInput from '../../../shared/components/form/SearchInput'
+import { usePermissions } from '../../../shared/hooks/usePermissions'
+import { notificationService } from '../../../shared/utils/notification'
+import { formatDate } from '../../../shared/utils/format'
+import type { ClientFilters } from '../../../shared/types/client'
+import EntityTasks from '../../tasks/components/EntityTasks'
+import ClientsTable from '../../clients/components/ClientsTable'
+import { useDeleteInstitute, useInstitute, useInstituteSummary } from '../api'
+import InstituteFormModal from './InstituteFormModal'
 
-const { Title, Text } = Typography
-
-const PageHeader = styled.div`
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 24px;
-`
-
-const ActionButtons = styled.div`
-  display: flex;
-  gap: 8px;
-`
-
-const MetadataSection = styled.div`
-  margin-top: 16px;
-`
-
-const MetadataEditor = styled.div`
-  .metadata-item {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    margin-bottom: 12px;
-  }
-  
-  .metadata-input {
-    flex: 1;
-  }
-`
+function InstituteClients({ instituteId }: { instituteId: number }) {
+  const [filters, setFilters] = useState<ClientFilters>({ page: 1, limit: 10, active: 'all' })
+  return (
+    <Card>
+      <Space wrap style={{ marginBottom: 12 }}>
+        <SearchInput
+          icon
+          placeholder="Client name"
+          value={filters.name ?? ''}
+          onChange={(v) => setFilters((f) => ({ ...f, name: v || undefined, page: 1 }))}
+          style={{ width: 200 }}
+        />
+        <Segmented
+          size="small"
+          value={filters.active ?? 'all'}
+          onChange={(v) => setFilters((f) => ({ ...f, active: v as ClientFilters['active'], page: 1 }))}
+          options={[
+            { label: 'All', value: 'all' },
+            { label: 'Active', value: 'true' },
+            { label: 'Archived', value: 'false' },
+          ]}
+        />
+      </Space>
+      <ClientsTable
+        hideInstitute
+        filters={{ ...filters, instituteId }}
+        onChange={(p) => setFilters((f) => ({ ...f, ...p }) as ClientFilters)}
+      />
+    </Card>
+  )
+}
 
 export default function InstituteDetailPage() {
-  const { id } = useParams<{ id: string }>()
+  const id = Number(useParams().id)
   const navigate = useNavigate()
-  
-  const {
-    currentInstitute,
-    isLoadingDetail,
-    error,
-    fetchInstituteById,
-    updateInstitute,
-    deleteInstitute,
-    clearError,
-    clearCurrentInstitute
-  } = useInstituteStore()
+  const { canEdit, canDelete } = usePermissions()
+  const { data: institute, isLoading, isError } = useInstitute(id)
+  const summary = useInstituteSummary(id)
+  const remove = useDeleteInstitute()
+  const [editOpen, setEditOpen] = useState(false)
 
-  const [isEditing, setIsEditing] = useState(false)
-  const [form] = Form.useForm()
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [deleteModalVisible, setDeleteModalVisible] = useState(false)
-  const [metadataItems, setMetadataItems] = useState<Array<{ key: string; value: string }>>([])
-
-  useEffect(() => {
-    if (id) {
-      fetchInstituteById(parseInt(id))
-    }
-  }, [id, fetchInstituteById])
-
-  useEffect(() => {
-    return () => {
-      clearError()
-      clearCurrentInstitute()
-    }
-  }, [clearError, clearCurrentInstitute])
-
-  useEffect(() => {
-    if (error) {
-      message.error('Failed to load institute details')
-    }
-  }, [error])
-
-  useEffect(() => {
-    if (currentInstitute && !isEditing) {
-      if (currentInstitute.metadata) {
-        let metadataObj: Record<string, any>
-        
-        if (typeof currentInstitute.metadata === 'string') {
-          try {
-            metadataObj = JSON.parse(currentInstitute.metadata)
-          } catch {
-            metadataObj = {}
-          }
-        } else {
-          metadataObj = currentInstitute.metadata
-        }
-        
-        const metadataArray = Object.entries(metadataObj).map(([key, value]) => ({
-          key,
-          value: typeof value === 'string' ? value : JSON.stringify(value)
-        }))
-        setMetadataItems(metadataArray)
-      } else {
-        setMetadataItems([])
-      }
-    }
-  }, [currentInstitute, isEditing])
-
-  const handleEdit = () => {
-    if (currentInstitute) {
-      if (currentInstitute.metadata) {
-        let metadataObj: Record<string, any>
-        
-        if (typeof currentInstitute.metadata === 'string') {
-          try {
-            metadataObj = JSON.parse(currentInstitute.metadata)
-          } catch {
-            metadataObj = {}
-          }
-        } else {
-          metadataObj = currentInstitute.metadata
-        }
-        
-        const metadataArray = Object.entries(metadataObj).map(([key, value]) => ({
-          key,
-          value: typeof value === 'string' ? value : JSON.stringify(value)
-        }))
-        setMetadataItems(metadataArray)
-      } else {
-        setMetadataItems([])
-      }
-      
-      form.setFieldsValue({
-        name: currentInstitute.name,
-        country: currentInstitute.country,
-      })
-      setIsEditing(true)
-    }
+  if (isLoading) return <Card><Skeleton active /></Card>
+  if (isError || !institute) {
+    return <Result status="404" title="Institute not found" extra={<Link to="/institutes">Back to institutes</Link>} />
   }
 
-  const handleSave = async () => {
-    if (!currentInstitute) return
-    
-    setIsSubmitting(true)
-    try {
-      const values = await form.validateFields()
-      
-      const metadata: Record<string, any> = {}
-      metadataItems.forEach(item => {
-        if (item.key.trim()) {
-          try {
-            metadata[item.key.trim()] = JSON.parse(item.value)
-          } catch {
-            metadata[item.key.trim()] = item.value
-          }
-        }
-      })
-      
-      const updateData = {
-        name: values.name,
-        country: values.country || undefined,
-        metadata: Object.keys(metadata).length > 0 ? metadata : undefined
-      }
-      
-      await updateInstitute(currentInstitute.id, updateData)
-      message.success('Institute updated successfully')
-      setIsEditing(false)
-    } catch (error) {
-      message.error('Failed to update institute')
-    } finally {
-      setIsSubmitting(false)
-    }
-  }
-
-  const handleCancel = () => {
-    setIsEditing(false)
-    form.resetFields()
-  }
-
-  const handleDelete = async () => {
-    if (!currentInstitute) return
-    
-    setIsSubmitting(true)
-    try {
-      await deleteInstitute(currentInstitute.id)
-      message.success('Institute deleted successfully')
-      navigate('/institutes')
-    } catch (error) {
-      message.error('Failed to delete institute')
-    } finally {
-      setIsSubmitting(false)
-      setDeleteModalVisible(false)
-    }
-  }
-
-  const handleBack = () => {
-    navigate('/institutes')
-  }
-
-  const addMetadataItem = () => {
-    setMetadataItems([...metadataItems, { key: '', value: '' }])
-  }
-
-  const removeMetadataItem = (index: number) => {
-    setMetadataItems(metadataItems.filter((_, i) => i !== index))
-  }
-
-  const updateMetadataItem = (index: number, field: 'key' | 'value', value: string) => {
-    const newItems = [...metadataItems]
-    newItems[index][field] = value
-    setMetadataItems(newItems)
-  }
-
-  if (isLoadingDetail) {
-    return (
-      <Card>
-        <div style={{ textAlign: 'center', padding: '40px' }}>
-          <Text>Loading institute details...</Text>
-        </div>
-      </Card>
-    )
-  }
-
-  if (!currentInstitute) {
-    return (
-      <Card>
-        <div style={{ textAlign: 'center', padding: '40px' }}>
-          <Text>Institute not found</Text>
-        </div>
-      </Card>
-    )
-  }
+  const s = summary.data
+  const metadata = Object.entries(institute.metadata ?? {})
 
   return (
     <div>
-      <PageHeader>
-        <div>
-          <Button 
-            icon={<ArrowLeftOutlined />} 
-            onClick={handleBack}
-            style={{ marginBottom: 16 }}
-          >
-            Back to Institutes
-          </Button>
-          <Title level={2}>{currentInstitute.name}</Title>
-          <Text type="secondary">Institute Details</Text>
-        </div>
-        <ActionButtons>
-          {!isEditing ? (
-            <>
-              <Button 
-                icon={<EditOutlined />} 
-                onClick={handleEdit}
-              >
+      <Button type="link" icon={<ArrowLeftOutlined />} onClick={() => navigate('/institutes')} style={{ padding: 0, marginBottom: 8 }}>
+        Institutes
+      </Button>
+      <PageHeader
+        title={institute.name}
+        subtitle={institute.country || 'Institute'}
+        extra={
+          <>
+            {canEdit && (
+              <Button icon={<EditOutlined />} onClick={() => setEditOpen(true)}>
                 Edit
               </Button>
-              <Button 
-                danger 
-                icon={<DeleteOutlined />} 
-                onClick={() => setDeleteModalVisible(true)}
+            )}
+            {canDelete && (
+              <Popconfirm
+                title="Delete this institute?"
+                description="Its clients will stay, with no institute set."
+                okButtonProps={{ danger: true, loading: remove.isPending }}
+                okText="Delete"
+                onConfirm={async () => {
+                  await remove.mutateAsync(institute.id)
+                  notificationService.success({ message: 'Institute deleted' })
+                  navigate('/institutes')
+                }}
               >
-                Delete
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button 
-                icon={<SaveOutlined />} 
-                type="primary"
-                loading={isSubmitting}
-                onClick={handleSave}
-              >
-                Save
-              </Button>
-              <Button 
-                icon={<CloseOutlined />} 
-                onClick={handleCancel}
-              >
-                Cancel
-              </Button>
-            </>
-          )}
-        </ActionButtons>
-      </PageHeader>
-
-      <Card>
-        {!isEditing ? (
-          <Descriptions bordered column={2}>
-            <Descriptions.Item label="Name" span={2}>
-              <Text strong>{currentInstitute.name}</Text>
-            </Descriptions.Item>
-            <Descriptions.Item label="Country">
-              <Text>{currentInstitute.country || '-'}</Text>
-            </Descriptions.Item>
-            {currentInstitute.metadata ? (
-              <Descriptions.Item label="Additional Information" span={2}>
-                <MetadataSection>
-                  {(() => {
-                    let metadataObj: Record<string, any>
-                    
-                    if (typeof currentInstitute.metadata === 'string') {
-                      try {
-                        metadataObj = JSON.parse(currentInstitute.metadata)
-                      } catch {
-                        metadataObj = {}
-                      }
-                    } else {
-                      metadataObj = currentInstitute.metadata
-                    }
-                    
-                    if (Object.keys(metadataObj).length > 0) {
-                      return Object.entries(metadataObj).map(([key, value]) => (
-                        <div key={key} style={{ marginBottom: 8 }}>
-                          <Text strong>{key}:</Text> {String(value)}
-                        </div>
-                      ))
-                    }
-                    return <Text type="secondary">No additional information</Text>
-                  })()}
-                </MetadataSection>
-              </Descriptions.Item>
-            ) : null}
-          </Descriptions>
-        ) : (
-          <Form
-            form={form}
-            layout="vertical"
-          >
-            <Form.Item
-              name="name"
-              label="Institute Name"
-              rules={[
-                { required: true, message: 'Please enter institute name' },
-                { min: 2, message: 'Name must be at least 2 characters' },
-                { max: 255, message: 'Name must not exceed 255 characters' }
-              ]}
-            >
-              <Input placeholder="Enter institute name" />
-            </Form.Item>
-
-            <Form.Item
-              name="country"
-              label="Country"
-            >
-              <Input placeholder="Enter country" />
-            </Form.Item>
-
-            <MetadataSection>
-              <Space style={{ marginBottom: 20 }}>
-                <Title level={4} style={{ margin: 0 }}>
-                  Additional Information
-                </Title>
-                <Button 
-                  type="dashed" 
-                  icon={<PlusOutlined />}
-                  onClick={addMetadataItem}
-                >
-                  Add Field
+                <Button danger icon={<DeleteOutlined />}>
+                  Delete
                 </Button>
-              </Space>
-              
-              <MetadataEditor>
-                {metadataItems.map((item, index) => (
-                  <div key={index} className="metadata-item">
-                    <Input
-                      placeholder="Field name (e.g., Founded, Type, Accreditation)"
-                      value={item.key}
-                      onChange={(e) => updateMetadataItem(index, 'key', e.target.value)}
-                      style={{ width: 250 }}
-                    />
-                    <Input
-                      placeholder="Field value"
-                      value={item.value}
-                      onChange={(e) => updateMetadataItem(index, 'value', e.target.value)}
-                      className="metadata-input"
-                    />
-                    <Button 
-                      type="text" 
-                      danger 
-                      icon={<MinusCircleOutlined />}
-                      onClick={() => removeMetadataItem(index)}
-                    >
-                      Remove
-                    </Button>
-                  </div>
-                ))}
-                {metadataItems.length === 0 && (
-                  <div style={{ textAlign: 'center', padding: '40px 20px', color: '#8c8c8c' }}>
-                    <Text type="secondary" style={{ fontSize: '16px' }}>
-                      No additional information added.
-                    </Text>
-                    <br />
-                    <Text type="secondary">
-                      Click "Add Field" to add custom information like founded year, type, accreditation, etc.
-                    </Text>
-                  </div>
-                )}
-              </MetadataEditor>
-            </MetadataSection>
-          </Form>
-        )}
-      </Card>
+              </Popconfirm>
+            )}
+          </>
+        }
+      />
 
-      <Modal
-        title="Delete Institute"
-        open={deleteModalVisible}
-        onOk={handleDelete}
-        onCancel={() => setDeleteModalVisible(false)}
-        confirmLoading={isSubmitting}
-        okText="Delete"
-        cancelText="Cancel"
-        okButtonProps={{ danger: true }}
-      >
-        <p>Are you sure you want to delete "{currentInstitute.name}"? This action cannot be undone.</p>
-      </Modal>
+      <StatGrid
+        loading={summary.isLoading}
+        items={[
+          { title: 'Clients', value: s?.clientCount },
+          {
+            title: 'Tasks',
+            value: s?.taskCount,
+            hint: s && (s.overdueCount ? `${s.overdueCount} overdue` : `${s.dueSoonCount} due this week`),
+          },
+          { title: 'Billed (PKR)', value: s?.billedPkr, precision: 0 },
+          { title: 'Outstanding (PKR)', value: s?.outstandingPkr, precision: 0, tone: s?.outstandingPkr ? 'bad' : 'default' },
+          { title: 'Profit (PKR)', value: s?.profitPkr, precision: 0 },
+        ]}
+      />
+
+      <Tabs
+        defaultActiveKey="clients"
+        items={[
+          {
+            key: 'clients',
+            label: `Clients${s?.clientCount !== undefined ? ` (${s.clientCount})` : ''}`,
+            children: <InstituteClients instituteId={institute.id} />,
+          },
+          {
+            key: 'tasks',
+            label: `Tasks${s ? ` (${s.taskCount})` : ''}`,
+            children: <EntityTasks scope={{ instituteId: institute.id }} />,
+          },
+          {
+            key: 'details',
+            label: 'Details',
+            children: (
+              <Space direction="vertical" size={16} style={{ width: '100%' }}>
+                <Card title="Details">
+                  <Descriptions column={{ xs: 1, sm: 2 }} size="small">
+                    <Descriptions.Item label="Country">{institute.country || '-'}</Descriptions.Item>
+                    <Descriptions.Item label="Added">{formatDate(institute.createdAt)}</Descriptions.Item>
+                  </Descriptions>
+                </Card>
+                <Card title="Additional information">
+                  {metadata.length ? (
+                    <Descriptions column={1} size="small">
+                      {metadata.map(([k, v]) => (
+                        <Descriptions.Item key={k} label={k}>
+                          {typeof v === 'string' ? v : JSON.stringify(v)}
+                        </Descriptions.Item>
+                      ))}
+                    </Descriptions>
+                  ) : (
+                    <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Nothing added" />
+                  )}
+                </Card>
+              </Space>
+            ),
+          },
+        ]}
+      />
+
+      <InstituteFormModal open={editOpen} onClose={() => setEditOpen(false)} institute={institute} />
     </div>
   )
-} 
+}

@@ -7,29 +7,22 @@ import { ClientRepository } from '../repositories/client.repository';
 import { CreateClientDto } from '../domain/dtos/create-client.dto';
 import { UpdateClientDto } from '../domain/dtos/update-client.dto';
 import { GetClientQueryDto } from '../domain/dtos/get-clients-query.dto';
+import { ClientCredentialsDto } from '../domain/dtos/client-credentials.dto';
 import { Client } from '../domain/entities/client.entity';
 
 @Injectable()
 export class ClientService {
   constructor(private readonly clientRepository: ClientRepository) {}
 
-  async create(createClientDto: CreateClientDto): Promise<Client> {
-    const existingClient = await this.clientRepository.findByName(
-      createClientDto.name,
-    );
-    if (existingClient) {
-      throw new ConflictException(
-        `Client with name '${createClientDto.name}' already exists`,
-      );
+  async create(dto: CreateClientDto): Promise<Client> {
+    if (await this.clientRepository.findByName(dto.name)) {
+      throw new ConflictException(`Client with name '${dto.name}' already exists`);
     }
-
-    return await this.clientRepository.create(createClientDto);
+    return this.clientRepository.create(dto);
   }
 
-  async findAll(
-    filters?: GetClientQueryDto,
-  ): Promise<{ clients: Client[]; total: number; page: number; limit: number }> {
-    return await this.clientRepository.findAll(filters);
+  async findAll(filters?: GetClientQueryDto) {
+    return this.clientRepository.findAll(filters);
   }
 
   async findById(id: number): Promise<Client> {
@@ -40,37 +33,33 @@ export class ClientService {
     return client;
   }
 
-  async update(id: number, updateClientDto: UpdateClientDto): Promise<Client> {
-    const existingClient = await this.clientRepository.findById(id);
-    if (!existingClient) {
-      throw new NotFoundException(`Client with ID ${id} not found`);
-    }
+  async getCredentials(id: number): Promise<ClientCredentialsDto> {
+    const client = await this.findById(id);
+    return {
+      portalUsername: client.portalUsername ?? undefined,
+      portalPassword: client.portalPassword ?? undefined,
+      portalUrl: client.portalUrl ?? undefined,
+    };
+  }
 
-    if (updateClientDto.name && updateClientDto.name !== existingClient.name) {
-      const clientWithSameName = await this.clientRepository.findByName(
-        updateClientDto.name,
-      );
-      if (clientWithSameName) {
-        throw new ConflictException(
-          `Client with name '${updateClientDto.name}' already exists`,
-        );
+  async update(id: number, dto: UpdateClientDto): Promise<Client> {
+    const existing = await this.findById(id);
+    if (dto.name && dto.name !== existing.name) {
+      if (await this.clientRepository.findByName(dto.name)) {
+        throw new ConflictException(`Client with name '${dto.name}' already exists`);
       }
     }
-
-    const updatedClient = await this.clientRepository.update(
-      id,
-      updateClientDto,
-    );
-    if (!updatedClient) {
-      throw new NotFoundException(`Client with ID ${id} not found`);
-    }
-    return updatedClient;
+    return this.clientRepository.update(id, dto);
   }
 
   async delete(id: number): Promise<void> {
-    const deleted = await this.clientRepository.delete(id);
-    if (!deleted) {
-      throw new NotFoundException(`Client with ID ${id} not found`);
+    await this.findById(id);
+    const taskCount = await this.clientRepository.countTasks(id);
+    if (taskCount > 0) {
+      throw new ConflictException(
+        `Client has ${taskCount} task(s). Delete or reassign them first.`,
+      );
     }
+    await this.clientRepository.delete(id);
   }
 }

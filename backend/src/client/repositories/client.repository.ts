@@ -1,101 +1,91 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
-import { LogQuery } from '../../common/decorators/log-query.decorator';
 import { GetClientQueryDto } from '../domain/dtos/get-clients-query.dto';
 import { Client } from '../domain/entities/client.entity';
+import { Task } from '../../task/domain/entities/task.entity';
 
+// Note: no @LogQuery() here; it logs call arguments, which include portal credentials.
 @Injectable()
 export class ClientRepository {
   constructor(
     @InjectRepository(Client)
     private readonly clientRepository: Repository<Client>,
+    @InjectRepository(Task)
+    private readonly taskRepository: Repository<Task>,
   ) {}
 
-  @LogQuery()
-  async create(clientData: Partial<Client>): Promise<Client> {
-    const client = this.clientRepository.create(clientData);
-    return await this.clientRepository.save(client);
+  async create(data: Partial<Client>): Promise<Client> {
+    const client = await this.clientRepository.save(this.clientRepository.create(data));
+    return this.findById(client.id);
   }
 
-  @LogQuery()
   async findById(id: number): Promise<Client | null> {
-    return await this.clientRepository.findOne({
-      where: { id },
-      relations: ['institute'],
-    });
+    return this.clientRepository.findOne({ where: { id }, relations: ['institute'] });
   }
 
   async findByName(name: string): Promise<Client | null> {
-    return await this.clientRepository.findOne({ where: { name } });
+    return this.clientRepository.findOne({ where: { name } });
   }
 
-  @LogQuery()
-  async findAll(
-    filters?: GetClientQueryDto,
-  ): Promise<{ clients: Client[]; total: number; page: number; limit: number }> {
-    const queryBuilder = this.clientRepository
+  async findAll(filters: GetClientQueryDto = {}) {
+    const qb = this.clientRepository
       .createQueryBuilder('client')
       .leftJoinAndSelect('client.institute', 'institute');
 
-    if (filters?.name) {
-      queryBuilder.where('LOWER(client.name) LIKE LOWER(:name)', {
-        name: `%${filters.name}%`,
+    if (filters.name) {
+      qb.andWhere('client.name ILIKE :name', { name: `%${filters.name}%` });
+    }
+    if (filters.country) {
+      qb.andWhere('client.country::text ILIKE :country', { country: `%${filters.country}%` });
+    }
+    if (filters.instituteId) {
+      qb.andWhere('client.instituteId = :instituteId', { instituteId: filters.instituteId });
+    }
+    if (filters.instituteName) {
+      qb.andWhere('institute.name ILIKE :instituteName', {
+        instituteName: `%${filters.instituteName}%`,
       });
     }
 
-    if (filters?.country) {
-      const clause = 'LOWER(client.country::text) LIKE LOWER(:country)';
-      if (filters.name) {
-        queryBuilder.andWhere(clause, {
-          country: `%${filters.country}%`,
-        });
-      } else {
-        queryBuilder.where(clause, {
-          country: `%${filters.country}%`,
-        });
-      }
+    const active = filters.active ?? 'true';
+    if (active !== 'all') {
+      qb.andWhere('client.isActive = :isActive', { isActive: active === 'true' });
+    }
+    if (filters.hasPendingPayment) {
+      const exists = `EXISTS (SELECT 1 FROM task t WHERE t.client_id = client.id
+        AND t.amount > t.received_amount AND t.status <> 'cancelled')`;
+      qb.andWhere(filters.hasPendingPayment === 'true' ? exists : `NOT ${exists}`);
     }
 
-    if (filters?.instituteName) {
-      queryBuilder.andWhere(
-        'LOWER(institute.name) LIKE LOWER(:instituteName)',
-        {
-          instituteName: `%${filters.instituteName}%`,
-        },
-      );
-    }
-
-    const total = await queryBuilder.getCount();
-
-    const page = filters?.page && filters.page > 0 ? filters.page : 1;
-    const limit = filters?.limit && filters.limit > 0 ? Math.min(filters.limit, 100) : 10;
-    const offset = (page - 1) * limit;
-
-    const clients = await queryBuilder
+    const page = filters.page ?? 1;
+    const limit = filters.limit ?? 10;
+    const [clients, total] = await qb
       .orderBy('client.name', 'ASC')
-      .skip(offset)
+      .skip((page - 1) * limit)
       .take(limit)
-      .getMany();
+      .getManyAndCount();
 
     return { clients, total, page, limit };
   }
 
-  async update(
-    id: number,
-    updateData: Partial<Client>,
-  ): Promise<Client | null> {
-    await this.clientRepository.update(id, updateData);
-    return await this.findById(id);
+  async update(id: number, data: Partial<Client>): Promise<Client | null> {
+    // save() (not update()) so column transformers run on the merged entity
+    const existing = await this.clientRepository.findOne({ where: { id } });
+    if (!existing) return null;
+    await this.clientRepository.save(this.clientRepository.merge(existing, data));
+    return this.findById(id);
   }
 
+  /** remove() (not delete()) so the audit log records the deletion. */
   async delete(id: number): Promise<boolean> {
-    const result = await this.clientRepository.delete(id);
-    return result.affected > 0;
+    const existing = await this.clientRepository.findOne({ where: { id } });
+    if (!existing) return false;
+    await this.clientRepository.remove(existing);
+    return true;
   }
 
-  async existsByName(name: string): Promise<boolean> {
-    const count = await this.clientRepository.count({ where: { name } });
-    return count > 0;
+  async countTasks(clientId: number): Promise<number> {
+    return this.taskRepository.count({ where: { clientId } });
   }
 }

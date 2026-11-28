@@ -1,13 +1,14 @@
-export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000'
+const API_ORIGIN = import.meta.env.VITE_API_BASE_URL || 'http://localhost:3000'
+const API_PREFIX = import.meta.env.VITE_API_PREFIX ?? '/api/v1'
+
+export const API_BASE_URL = `${API_ORIGIN.replace(/\/$/, '')}${API_PREFIX}`
 
 export const API_ENDPOINTS = {
   AUTH: {
     LOGIN: '/auth/login',
-    SIGNUP: '/auth/signup',
   },
   USERS: {
-    BASE: '/users',
-    PROFILE: '/users/profile',
+    BASE: '/user',
   },
   CLIENTS: {
     BASE: '/client',
@@ -21,8 +22,8 @@ export const API_ENDPOINTS = {
   INSTITUTES: {
     BASE: '/institute',
   },
+  SETTINGS: '/settings',
+  DASHBOARD: '/dashboard',
 } as const
 
-export const getApiUrl = (endpoint: string): string => {
-  return `${API_BASE_URL}${endpoint}`
-} 
+export const getApiUrl = (endpoint: string): string => `${API_BASE_URL}${endpoint}`

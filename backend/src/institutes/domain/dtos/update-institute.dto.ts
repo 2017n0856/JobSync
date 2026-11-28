@@ -3,7 +3,9 @@ import {
   IsOptional,
   MinLength,
   MaxLength,
+  IsEnum,
 } from 'class-validator';
+import { Country } from '../../../common/enums/country.enum';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class UpdateInstituteDto {
@@ -22,15 +24,12 @@ export class UpdateInstituteDto {
 
   @ApiPropertyOptional({
     description: 'Country where the institute is located',
-    example: 'United States',
-    minLength: 2,
-    maxLength: 30,
+    enum: Country,
+    example: Country.AUSTRALIA,
   })
   @IsOptional()
-  @IsString()
-  @MinLength(2)
-  @MaxLength(30)
-  country?: string;
+  @IsEnum(Country, { message: 'country must be one of the countries in the list' })
+  country?: Country | null;
 
   @ApiPropertyOptional({
     description: 'Additional metadata as JSON',

@@ -1,14 +1,16 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { CacheModule } from '@nestjs/cache-manager';
-import * as redisStore from 'cache-manager-redis-store';
 import { UsersModule } from './users/users.module';
 import { AuthModule } from './auth/auth.module';
 import { InstitutesModule } from './institutes/institutes.module';
 import { ClientModule } from './client/client.module';
 import { WorkerModule } from './worker/worker.module';
 import { TaskModule } from './task/task.module';
+import { SettingsModule } from './settings/settings.module';
+import { DashboardModule } from './dashboard/dashboard.module';
+import { PaymentModule } from './payment/payment.module';
+import { AuditModule } from './audit/audit.module';
 
 @Module({
   imports: [
@@ -35,25 +37,16 @@ import { TaskModule } from './task/task.module';
       inject: [ConfigService],
     }),
 
-    // Redis cache configuration
-    CacheModule.registerAsync({
-      imports: [ConfigModule],
-      useFactory: (configService: ConfigService) => ({
-        store: redisStore,
-        host: configService.get('REDIS_HOST', 'localhost'),
-        port: configService.get('REDIS_PORT', 6379),
-        password: configService.get('REDIS_PASSWORD'),
-        ttl: configService.get('REDIS_TTL', 300), // 5 minutes default
-      }),
-      inject: [ConfigService],
-      isGlobal: true,
-    }),
     UsersModule,
     AuthModule,
     InstitutesModule,
     ClientModule,
     WorkerModule,
     TaskModule,
+    SettingsModule,
+    DashboardModule,
+    PaymentModule,
+    AuditModule,
   ],
   controllers: [],
   providers: [],

@@ -1,3 +1,13 @@
+/** The user object saved at login (same shape as the auth store's user). */
+export interface StoredUser {
+  id: string
+  email: string
+  name: string
+  username: string
+  phoneNumber?: string
+  role: string
+}
+
 import { useAuthStore } from '../../app/store/authStore'
 
 class TokenManager {
@@ -18,12 +28,12 @@ class TokenManager {
     sessionStorage.removeItem(this.TOKEN_KEY)
   }
 
-  setUser(user: any): void {
+  setUser(user: StoredUser): void {
     localStorage.setItem(this.USER_KEY, JSON.stringify(user))
     sessionStorage.setItem(this.USER_KEY, JSON.stringify(user))
   }
 
-  getUser(): any | null {
+  getUser(): StoredUser | null {
     const userStr = localStorage.getItem(this.USER_KEY) || sessionStorage.getItem(this.USER_KEY)
     return userStr ? JSON.parse(userStr) : null
   }
@@ -41,7 +51,7 @@ class TokenManager {
       const payload = JSON.parse(atob(token.split('.')[1]))
       const currentTime = Date.now() / 1000
       return payload.exp > currentTime
-    } catch (error) {
+    } catch {
       return false
     }
   }
@@ -53,7 +63,7 @@ class TokenManager {
     try {
       const payload = JSON.parse(atob(token.split('.')[1]))
       return new Date(payload.exp * 1000)
-    } catch (error) {
+    } catch {
       return null
     }
   }

@@ -1,8 +1,8 @@
 export interface Institute {
   id: number
   name: string
-  country?: string
-  metadata?: Record<string, any> | string
+  country?: string | null
+  metadata?: Record<string, unknown> | null
   createdAt: string
   updatedAt: string
 }
@@ -19,4 +19,10 @@ export interface InstituteFilters {
   country?: string
   page?: number
   limit?: number
-} 
+}
+
+export interface InstituteInput {
+  name: string
+  country?: string | null
+  metadata?: Record<string, unknown>
+}

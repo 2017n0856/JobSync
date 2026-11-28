@@ -4,41 +4,13 @@ This module handles user authentication using JWT tokens.
 
 ## Features
 
-- User registration (signup)
+- Users are created by an admin via `POST /api/v1/user` (public sign-up is disabled). Create the first admin with `npm run admin:create`.
 - User login with email or username
 - JWT token generation
 - Password hashing with bcrypt
 
 ## Endpoints
 
-### POST /auth/signup
-Register a new user account.
-
-**Request Body:**
-```json
-{
-  "name": "John Doe",
-  "email": "john.doe@example.com",
-  "phoneNumber": "+1234567890",
-  "username": "johndoe",
-  "password": "password123"
-}
-```
-
-**Response:**
-```json
-{
-  "accessToken": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "user": {
-    "id": 1,
-    "name": "John Doe",
-    "email": "john.doe@example.com",
-    "phoneNumber": "+1234567890",
-    "username": "johndoe",
-    "role": "viewer"
-  }
-}
-```
 
 ### POST /auth/login
 Login with email/username and password.
@@ -82,9 +54,7 @@ auth/
 ├── domain/
 │   └── dtos/
 │       ├── login.dto.ts
-│       ├── signup.dto.ts
 │       ├── login-response.dto.ts
-│       └── signup-response.dto.ts
 ├── guards/
 │   └── jwt-auth.guard.ts
 ├── strategies/
@@ -106,7 +76,6 @@ auth/
 Each endpoint has a dedicated response DTO with static examples:
 
 - `LoginResponseDto`: Response for login endpoint
-- `SignupResponseDto`: Response for signup endpoint
 
 Both DTOs include:
 - `accessToken`: JWT token string

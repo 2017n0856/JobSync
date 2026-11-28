@@ -1,33 +1,37 @@
-import { IsOptional, IsString, IsNumber, Min, Max } from 'class-validator';
-import { Type } from 'class-transformer';
+import { IsOptional, IsString } from 'class-validator';
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { PaginationQueryDto } from '../../../common/dtos/pagination-query.dto';
+import { ActiveFilter, ActiveQuery, OptionalBoolQuery } from '../../../common/dtos/query-transforms';
 
-export class GetWorkerQueryDto {
+export class GetWorkerQueryDto extends PaginationQueryDto {
+  @ApiPropertyOptional({ description: 'Name contains (case-insensitive)' })
   @IsString()
   @IsOptional()
   name?: string;
 
+  @ApiPropertyOptional({ description: 'Country contains (case-insensitive)' })
   @IsString()
   @IsOptional()
   country?: string;
 
-  @IsString()
-  @IsOptional()
-  instituteName?: string;
-
+  @ApiPropertyOptional({ description: 'Specialty contains (case-insensitive)' })
   @IsString()
   @IsOptional()
   specialty?: string;
 
+  @ApiPropertyOptional({ description: 'Domain contains (case-insensitive), e.g. Finance' })
+  @IsString()
   @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  @Min(1)
-  page?: number = 1;
+  domain?: string;
 
+  @ApiPropertyOptional({ description: 'Qualification contains (case-insensitive), e.g. ACCA' })
+  @IsString()
   @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  @Min(1)
-  @Max(100)
-  limit?: number = 10;
+  qualification?: string;
+
+  @OptionalBoolQuery('true = workers with at least one unpaid, non-cancelled task')
+  hasUnpaid?: 'true' | 'false';
+
+  @ActiveQuery()
+  active?: ActiveFilter;
 }

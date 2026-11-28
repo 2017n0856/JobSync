@@ -16,23 +16,14 @@ services:
     networks:
       - jobsync-network
 
-  # Redis Cache
-  redis:
-    image: redis:7-alpine
-    container_name: jobsync-redis
-    ports:
-      - "6379:6379"
-    volumes:
-      - redis_data:/data
-    networks:
-      - jobsync-network
-
-  # NestJS Application
+  # NestJS Application (JWT_SECRET, ENCRYPTION_KEY etc. come from .env)
   api:
     build: .
     container_name: jobsync-api
     ports:
       - "3000:3000"
+    env_file:
+      - .env
     environment:
       - NODE_ENV=development
       - DB_HOST=postgres
@@ -40,11 +31,8 @@ services:
       - DB_USERNAME=postgres
       - DB_PASSWORD=password
       - DB_NAME=jobsync
-      - REDIS_HOST=redis
-      - REDIS_PORT=6379
     depends_on:
       - postgres
-      - redis
     networks:
       - jobsync-network
     volumes:
@@ -53,8 +41,7 @@ services:
 
 volumes:
   postgres_data:
-  redis_data:
 
 networks:
   jobsync-network:
-    driver: bridge 
+    driver: bridge

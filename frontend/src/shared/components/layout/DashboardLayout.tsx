@@ -1,38 +1,19 @@
 import { Layout } from 'antd'
-import styled from 'styled-components'
 import { Outlet } from 'react-router-dom'
 import Sidebar from './Sidebar'
+import GlobalSearch from '../common/GlobalSearch'
 
-const { Content } = Layout
-
-const StyledLayout = styled(Layout)`
-  height: 100vh;
-  overflow: hidden;
-`
-
-const StyledContent = styled(Content)`
-  margin: 24px;
-  margin-left: 274px;
-  padding: 24px;
-  background: #fff;
-  border-radius: 8px;
-  overflow-y: auto;
-  height: calc(100vh - 48px);
-
-  @media (max-width: 768px) {
-    margin-left: 24px;
-    margin-top: 80px;
-    height: calc(100vh - 104px);
-  }
-`
-
+/** Page shell: sidebar + scrolling content card. Styles live in shared/styles/global.css. */
 export default function DashboardLayout() {
   return (
-    <StyledLayout>
+    <Layout className="app-layout">
       <Sidebar />
-      <StyledContent>
+      <Layout.Content className="app-content">
+        <div className="app-topbar">
+          <GlobalSearch />
+        </div>
         <Outlet />
-      </StyledContent>
-    </StyledLayout>
+      </Layout.Content>
+    </Layout>
   )
-} 
+}

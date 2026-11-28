@@ -1,505 +1,222 @@
-import { useState, useEffect } from 'react'
-import { useParams, useNavigate, Link } from 'react-router-dom'
-import { 
-  Card, 
-  Typography, 
-  Button, 
-  Descriptions, 
-  Modal, 
-  message,
-  Form,
-  Input,
-  Select,
-  Space
-} from 'antd'
-import { 
-  EditOutlined, 
-  SaveOutlined, 
-  CloseOutlined, 
-  DeleteOutlined,
+import { useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Button, Card, Descriptions, Empty, Popconfirm, Result, Skeleton, Space, Tabs, Tag, Typography } from 'antd'
+import {
   ArrowLeftOutlined,
+  DeleteOutlined,
+  EditOutlined,
+  EyeInvisibleOutlined,
+  EyeOutlined,
+  InboxOutlined,
   PlusOutlined,
-  MinusCircleOutlined
+  UndoOutlined,
 } from '@ant-design/icons'
-import styled from 'styled-components'
-import { useClientStore } from '../../../app/store/clientStore'
-import { Country, Currency } from '../../../shared/types/client'
+import PageHeader from '../../../shared/components/common/PageHeader'
+import StatGrid from '../../../shared/components/common/StatGrid'
+import { usePermissions } from '../../../shared/hooks/usePermissions'
 import { notificationService } from '../../../shared/utils/notification'
+import { formatDate, formatMoney } from '../../../shared/utils/format'
+import EntityTasks from '../../tasks/components/EntityTasks'
+import ActivityList from '../../audit/ActivityList'
+import TaskFormModal from '../../tasks/components/TaskFormModal'
+import { useClient, useClientCredentials, useClientSummary, useDeleteClient, useSaveClient } from '../api'
+import ClientFormModal from './ClientFormModal'
 
-const { Title, Text } = Typography
-const { Option } = Select
+function PortalCredentials({ clientId, portalUrl }: { clientId: number; portalUrl?: string | null }) {
+  const [revealed, setRevealed] = useState(false)
+  const { data, isFetching } = useClientCredentials(clientId, revealed)
 
-const PageHeader = styled.div`
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 24px;
-`
-
-const ActionButtons = styled.div`
-  display: flex;
-  gap: 8px;
-`
-
-const MetadataSection = styled.div`
-  margin-top: 16px;
-`
-
-const MetadataEditor = styled.div`
-  .metadata-item {
-    display: flex;
-    gap: 12px;
-    align-items: center;
-    margin-bottom: 12px;
-  }
-  
-  .metadata-input {
-    flex: 1;
-  }
-`
+  return (
+    <Descriptions column={1} size="small" bordered>
+      <Descriptions.Item label="Portal URL">{portalUrl || '-'}</Descriptions.Item>
+      <Descriptions.Item label="Username">
+        {revealed ? <Typography.Text copyable={!!data?.portalUsername}>{data?.portalUsername || '-'}</Typography.Text> : '••••••••'}
+      </Descriptions.Item>
+      <Descriptions.Item label="Password">
+        <Space>
+          {revealed ? <Typography.Text copyable={!!data?.portalPassword}>{data?.portalPassword || '-'}</Typography.Text> : '••••••••'}
+          <Button
+            size="small"
+            icon={revealed ? <EyeInvisibleOutlined /> : <EyeOutlined />}
+            loading={isFetching}
+            onClick={() => setRevealed((r) => !r)}
+          >
+            {revealed ? 'Hide' : 'Reveal'}
+          </Button>
+        </Space>
+      </Descriptions.Item>
+    </Descriptions>
+  )
+}
 
 export default function ClientDetailPage() {
-  const { id } = useParams<{ id: string }>()
+  const id = Number(useParams().id)
   const navigate = useNavigate()
-  
-  const {
-    currentClient,
-    isLoadingDetail,
-    error,
-    fetchClientById,
-    updateClient,
-    deleteClient,
-    clearError,
-    clearCurrentClient
-  } = useClientStore()
+  const { canCreate, canEdit, canDelete, canViewSecrets } = usePermissions()
+  const { data: client, isLoading, isError } = useClient(id)
+  const summary = useClientSummary(id)
+  const remove = useDeleteClient()
+  const save = useSaveClient()
+  const [editOpen, setEditOpen] = useState(false)
+  const [taskOpen, setTaskOpen] = useState(false)
 
-  const [isEditing, setIsEditing] = useState(false)
-  const [form] = Form.useForm()
-  const [isSubmitting, setIsSubmitting] = useState(false)
-  const [deleteModalVisible, setDeleteModalVisible] = useState(false)
-  const [metadataItems, setMetadataItems] = useState<Array<{ key: string; value: string }>>([])
-
-  useEffect(() => {
-    if (id) {
-      fetchClientById(parseInt(id))
-    }
-  }, [id, fetchClientById])
-
-  useEffect(() => {
-    return () => {
-      clearError()
-      clearCurrentClient()
-    }
-  }, [clearError, clearCurrentClient])
-
-  useEffect(() => {
-    if (error) {
-      notificationService.apiError('Failed to load client details', typeof error === 'string' ? error : 'Unknown error')
-    }
-  }, [error])
-
-  useEffect(() => {
-    if (currentClient && !isEditing) {
-      if (currentClient.metadata) {
-        let metadataObj: Record<string, any>
-        
-        if (typeof currentClient.metadata === 'string') {
-          try {
-            metadataObj = JSON.parse(currentClient.metadata)
-          } catch {
-            metadataObj = {}
-          }
-        } else {
-          metadataObj = currentClient.metadata
-        }
-        
-        const metadataArray = Object.entries(metadataObj).map(([key, value]) => ({
-          key,
-          value: typeof value === 'string' ? value : JSON.stringify(value)
-        }))
-        setMetadataItems(metadataArray)
-      } else {
-        setMetadataItems([])
-      }
-    }
-  }, [currentClient, isEditing])
-
-  const handleEdit = () => {
-    if (currentClient) {
-      if (currentClient.metadata) {
-        let metadataObj: Record<string, any>
-        
-        if (typeof currentClient.metadata === 'string') {
-          try {
-            metadataObj = JSON.parse(currentClient.metadata)
-          } catch {
-            metadataObj = {}
-          }
-        } else {
-          metadataObj = currentClient.metadata
-        }
-        
-        const metadataArray = Object.entries(metadataObj).map(([key, value]) => ({
-          key,
-          value: typeof value === 'string' ? value : JSON.stringify(value)
-        }))
-        setMetadataItems(metadataArray)
-      } else {
-        setMetadataItems([])
-      }
-      
-      form.setFieldsValue({
-        name: currentClient.name,
-        email: currentClient.email,
-        phoneNumber: currentClient.phoneNumber,
-        country: currentClient.country,
-        currency: currentClient.currency,
-        instituteId: currentClient.instituteId,
-      })
-      setIsEditing(true)
-    }
+  if (isLoading) return <Card><Skeleton active /></Card>
+  if (isError || !client) {
+    return <Result status="404" title="Client not found" extra={<Link to="/clients">Back to clients</Link>} />
   }
 
-  const handleSave = async () => {
-    if (!currentClient) return
-    
-    setIsSubmitting(true)
-    try {
-      const values = await form.validateFields()
-      
-      const metadata: Record<string, any> = {}
-      metadataItems.forEach(item => {
-        if (item.key.trim()) {
-          try {
-            metadata[item.key.trim()] = JSON.parse(item.value)
-          } catch {
-            metadata[item.key.trim()] = item.value
-          }
-        }
-      })
-      
-      const updateData = {
-        name: values.name,
-        country: values.country || undefined,
-        phoneNumber: values.phoneNumber || undefined,
-        email: values.email || undefined,
-        currency: values.currency || undefined,
-        instituteId: values.instituteId || undefined,
-        metadata: Object.keys(metadata).length > 0 ? JSON.stringify(metadata) : undefined
-      }
-      
-      await updateClient(currentClient.id, updateData)
-      message.success('Client updated successfully')
-      setIsEditing(false)
-    } catch (error) {
-      notificationService.apiError('Failed to update client', typeof error === 'string' ? error : 'Unknown error')
-    } finally {
-      setIsSubmitting(false)
-    }
-  }
+  const s = summary.data
+  const metadata = Object.entries(client.metadata ?? {})
 
-  const handleCancel = () => {
-    setIsEditing(false)
-    form.resetFields()
-  }
-
-  const handleDelete = async () => {
-    if (!currentClient) return
-    
-    setIsSubmitting(true)
-    try {
-      await deleteClient(currentClient.id)
-      message.success('Client deleted successfully')
-      navigate('/clients')
-    } catch (error) {
-      notificationService.apiError('Failed to delete client', typeof error === 'string' ? error : 'Unknown error')
-    } finally {
-      setIsSubmitting(false)
-      setDeleteModalVisible(false)
-    }
-  }
-
-  const handleBack = () => {
-    navigate('/clients')
-  }
-
-  const addMetadataItem = () => {
-    setMetadataItems([...metadataItems, { key: '', value: '' }])
-  }
-
-  const removeMetadataItem = (index: number) => {
-    setMetadataItems(metadataItems.filter((_, i) => i !== index))
-  }
-
-  const updateMetadataItem = (index: number, field: 'key' | 'value', value: string) => {
-    const newItems = [...metadataItems]
-    newItems[index][field] = value
-    setMetadataItems(newItems)
-  }
-
-  if (isLoadingDetail) {
-    return (
-      <Card>
-        <div style={{ textAlign: 'center', padding: '40px' }}>
-          <Text>Loading client details...</Text>
-        </div>
-      </Card>
-    )
-  }
-
-  if (!currentClient) {
-    return (
-      <Card>
-        <div style={{ textAlign: 'center', padding: '40px' }}>
-          <Text>Client not found</Text>
-        </div>
-      </Card>
-    )
+  const toggleArchive = async () => {
+    await save.mutateAsync({ id: client.id, data: { isActive: !client.isActive } })
+    notificationService.success({ message: client.isActive ? 'Client archived' : 'Client restored' })
   }
 
   return (
     <div>
-      <PageHeader>
-        <div>
-          <Button 
-            icon={<ArrowLeftOutlined />} 
-            onClick={handleBack}
-            style={{ marginBottom: 16 }}
-          >
-            Back to Clients
-          </Button>
-          <Title level={2}>{currentClient.name}</Title>
-          <Text type="secondary">Client Details</Text>
-        </div>
-        <ActionButtons>
-          {!isEditing ? (
-            <>
-              <Button 
-                icon={<EditOutlined />} 
-                onClick={handleEdit}
-              >
+      <Button type="link" icon={<ArrowLeftOutlined />} onClick={() => navigate('/clients')} style={{ padding: 0, marginBottom: 8 }}>
+        Clients
+      </Button>
+      <PageHeader
+        title={
+          <Space>
+            {client.name}
+            {!client.isActive && <Tag>Archived</Tag>}
+          </Space>
+        }
+        subtitle={client.institute ? <Link to={`/institutes/${client.institute.id}`}>{client.institute.name}</Link> : 'Client'}
+        extra={
+          <>
+            {canCreate && (
+              <Button type="primary" icon={<PlusOutlined />} onClick={() => setTaskOpen(true)}>
+                New task
+              </Button>
+            )}
+            {canEdit && (
+              <Button icon={<EditOutlined />} onClick={() => setEditOpen(true)}>
                 Edit
               </Button>
-              <Button 
-                danger 
-                icon={<DeleteOutlined />} 
-                onClick={() => setDeleteModalVisible(true)}
-              >
-                Delete
-              </Button>
-            </>
-          ) : (
-            <>
-              <Button 
-                icon={<SaveOutlined />} 
-                type="primary"
-                loading={isSubmitting}
-                onClick={handleSave}
-              >
-                Save
-              </Button>
-              <Button 
-                icon={<CloseOutlined />} 
-                onClick={handleCancel}
-              >
-                Cancel
-              </Button>
-            </>
-          )}
-        </ActionButtons>
-      </PageHeader>
-
-      <Card>
-        {!isEditing ? (
-          <Descriptions bordered column={2}>
-            <Descriptions.Item label="Name" span={2}>
-              <Text strong>{currentClient.name}</Text>
-            </Descriptions.Item>
-            <Descriptions.Item label="Email">
-              <Text>{currentClient.email || '-'}</Text>
-            </Descriptions.Item>
-            <Descriptions.Item label="Phone Number">
-              <Text>{currentClient.phoneNumber || '-'}</Text>
-            </Descriptions.Item>
-            <Descriptions.Item label="Country">
-              <Text>{currentClient.country || '-'}</Text>
-            </Descriptions.Item>
-            <Descriptions.Item label="Currency">
-              <Text>{currentClient.currency || '-'}</Text>
-            </Descriptions.Item>
-            <Descriptions.Item label="Institute" span={2}>
-              {currentClient.instituteId ? (
-                <Link to={`/institutes/${currentClient.instituteId}`}>
-                  <Text>{currentClient.institute?.name || '-'}</Text>
-                </Link>
-              ) : (
-                <Text>-</Text>
-              )}
-            </Descriptions.Item>
-            {currentClient.metadata && (
-              <Descriptions.Item label="Additional Information" span={2}>
-                <MetadataSection>
-                  {(() => {
-                    let metadataObj: Record<string, any>
-                    
-                    if (typeof currentClient.metadata === 'string') {
-                      try {
-                        metadataObj = JSON.parse(currentClient.metadata)
-                      } catch {
-                        metadataObj = {}
-                      }
-                    } else {
-                      metadataObj = currentClient.metadata
-                    }
-                    
-                    if (Object.keys(metadataObj).length > 0) {
-                      return Object.entries(metadataObj).map(([key, value]) => (
-                        <div key={key} style={{ marginBottom: 8 }}>
-                          <Text strong>{key}:</Text> {String(value)}
-                        </div>
-                      ))
-                    }
-                    return <Text type="secondary">No additional information</Text>
-                  })()}
-                </MetadataSection>
-              </Descriptions.Item>
             )}
-          </Descriptions>
-        ) : (
-          <Form
-            form={form}
-            layout="vertical"
-          >
-            <Form.Item
-              name="name"
-              label="Client Name"
-              rules={[
-                { required: true, message: 'Please enter client name' },
-                { min: 2, message: 'Name must be at least 2 characters' },
-                { max: 50, message: 'Name must not exceed 50 characters' }
-              ]}
-            >
-              <Input placeholder="Enter client name" />
-            </Form.Item>
-
-            <Form.Item
-              name="email"
-              label="Email"
-              rules={[
-                { type: 'email', message: 'Please enter a valid email' }
-              ]}
-            >
-              <Input placeholder="Enter email address" />
-            </Form.Item>
-
-            <Form.Item
-              name="phoneNumber"
-              label="Phone Number"
-            >
-              <Input placeholder="Enter phone number" />
-            </Form.Item>
-
-            <Form.Item
-              name="country"
-              label="Country"
-            >
-              <Select placeholder="Select country">
-                {Object.entries(Country).map(([key, value]) => (
-                  <Option key={key} value={value}>
-                    {value}
-                  </Option>
-                ))}
-              </Select>
-            </Form.Item>
-
-            <Form.Item
-              name="currency"
-              label="Currency"
-            >
-              <Select placeholder="Select currency">
-                {Object.entries(Currency).map(([key, value]) => (
-                  <Option key={key} value={value}>
-                    {value}
-                  </Option>
-                ))}
-              </Select>
-            </Form.Item>
-
-            <Form.Item
-              name="instituteId"
-              label="Institute ID"
-            >
-              <Input placeholder="Enter institute ID" type="number" />
-            </Form.Item>
-
-            <MetadataSection>
-              <Space style={{ marginBottom: 20 }}>
-                <Title level={4} style={{ margin: 0 }}>
-                  Additional Information
-                </Title>
-                <Button 
-                  type="dashed" 
-                  icon={<PlusOutlined />}
-                  onClick={addMetadataItem}
-                >
-                  Add Field
+            {canEdit && (
+              <Button icon={client.isActive ? <InboxOutlined /> : <UndoOutlined />} loading={save.isPending} onClick={toggleArchive}>
+                {client.isActive ? 'Archive' : 'Restore'}
+              </Button>
+            )}
+            {canDelete && (
+              <Popconfirm
+                title="Delete this client?"
+                description="Clients that have tasks can't be deleted. Archive them instead."
+                okButtonProps={{ danger: true, loading: remove.isPending }}
+                okText="Delete"
+                onConfirm={async () => {
+                  await remove.mutateAsync(client.id)
+                  notificationService.success({ message: 'Client deleted' })
+                  navigate('/clients')
+                }}
+              >
+                <Button danger icon={<DeleteOutlined />}>
+                  Delete
                 </Button>
-              </Space>
-              
-              <MetadataEditor>
-                {metadataItems.map((item, index) => (
-                  <div key={index} className="metadata-item">
-                    <Input
-                      placeholder="Field name (e.g., Address, Industry, Founded)"
-                      value={item.key}
-                      onChange={(e) => updateMetadataItem(index, 'key', e.target.value)}
-                      style={{ width: 250 }}
-                    />
-                    <Input
-                      placeholder="Field value"
-                      value={item.value}
-                      onChange={(e) => updateMetadataItem(index, 'value', e.target.value)}
-                      className="metadata-input"
-                    />
-                    <Button 
-                      type="text" 
-                      danger 
-                      icon={<MinusCircleOutlined />}
-                      onClick={() => removeMetadataItem(index)}
-                    >
-                      Remove
-                    </Button>
-                  </div>
-                ))}
-                {metadataItems.length === 0 && (
-                  <div style={{ textAlign: 'center', padding: '40px 20px', color: '#8c8c8c' }}>
-                    <Text type="secondary" style={{ fontSize: '16px' }}>
-                      No additional information added.
-                    </Text>
-                    <br />
-                    <Text type="secondary">
-                      Click "Add Field" to add custom information like address, industry, founded year, etc.
-                    </Text>
-                  </div>
-                )}
-              </MetadataEditor>
-            </MetadataSection>
-          </Form>
-        )}
-      </Card>
+              </Popconfirm>
+            )}
+          </>
+        }
+      />
 
-      <Modal
-        title="Delete Client"
-        open={deleteModalVisible}
-        onOk={handleDelete}
-        onCancel={() => setDeleteModalVisible(false)}
-        confirmLoading={isSubmitting}
-        okText="Delete"
-        cancelText="Cancel"
-        okButtonProps={{ danger: true }}
-      >
-        <p>Are you sure you want to delete "{currentClient.name}"? This action cannot be undone.</p>
-      </Modal>
+      <StatGrid
+        loading={summary.isLoading}
+        items={[
+          {
+            title: 'Tasks',
+            value: s?.taskCount,
+            hint: s && (s.overdueCount ? `${s.overdueCount} overdue` : `${s.dueSoonCount} due this week`),
+          },
+          { title: 'Billed (PKR)', value: s?.billedPkr, precision: 0 },
+          { title: 'Received (PKR)', value: s?.receivedPkr, precision: 0, tone: 'good' },
+          { title: 'Outstanding (PKR)', value: s?.outstandingPkr, precision: 0, tone: s?.outstandingPkr ? 'bad' : 'default' },
+          {
+            title: 'Profit (PKR)',
+            value: s?.profitPkr,
+            precision: 0,
+            hint: s?.billedByCurrency.length
+              ? s.billedByCurrency.map((c) => formatMoney(c.amount, c.currency)).join(' · ')
+              : undefined,
+          },
+        ]}
+      />
+
+      <Tabs
+        defaultActiveKey="tasks"
+        items={[
+          {
+            key: 'tasks',
+            label: `Tasks${s ? ` (${s.taskCount})` : ''}`,
+            children: <EntityTasks scope={{ clientId: client.id }} hide={['client']} />,
+          },
+          {
+            key: 'details',
+            label: 'Details',
+            children: (
+              <Space direction="vertical" size={16} style={{ width: '100%' }}>
+                <Card title="Details">
+                  <Descriptions column={{ xs: 1, sm: 2 }} size="small">
+                    <Descriptions.Item label="Country">{client.country || '-'}</Descriptions.Item>
+                    <Descriptions.Item label="Default currency">{client.currency ? <Tag>{client.currency}</Tag> : '-'}</Descriptions.Item>
+                    <Descriptions.Item label="Email">{client.email || '-'}</Descriptions.Item>
+                    <Descriptions.Item label="Phone">{client.phoneNumber || '-'}</Descriptions.Item>
+                    <Descriptions.Item label="Added">{formatDate(client.createdAt)}</Descriptions.Item>
+                    <Descriptions.Item label="Deadlines">
+                      {s?.firstDeadline ? `${formatDate(s.firstDeadline)} – ${formatDate(s.lastDeadline)}` : '-'}
+                    </Descriptions.Item>
+                  </Descriptions>
+                </Card>
+                <Card title="Student portal">
+                  {canViewSecrets && client.hasPortalCredentials ? (
+                    <PortalCredentials clientId={client.id} portalUrl={client.portalUrl} />
+                  ) : (
+                    <Descriptions column={1} size="small">
+                      <Descriptions.Item label="Portal URL">{client.portalUrl || '-'}</Descriptions.Item>
+                      <Descriptions.Item label="Credentials">
+                        {client.hasPortalCredentials ? 'Saved (admin only)' : 'None saved'}
+                      </Descriptions.Item>
+                    </Descriptions>
+                  )}
+                </Card>
+                <Card title="Additional information">
+                  {metadata.length ? (
+                    <Descriptions column={1} size="small">
+                      {metadata.map(([k, v]) => (
+                        <Descriptions.Item key={k} label={k}>
+                          {typeof v === 'string' ? v : JSON.stringify(v)}
+                        </Descriptions.Item>
+                      ))}
+                    </Descriptions>
+                  ) : (
+                    <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Nothing added" />
+                  )}
+                </Card>
+              </Space>
+            ),
+          },
+          {
+            key: 'activity',
+            label: 'History',
+            children: (
+              <Card>
+                <ActivityList entity="client" entityId={client.id} />
+              </Card>
+            ),
+          },
+        ]}
+      />
+
+      <ClientFormModal open={editOpen} onClose={() => setEditOpen(false)} client={client} />
+      <TaskFormModal
+        open={taskOpen}
+        onClose={() => setTaskOpen(false)}
+        template={{ client, clientId: client.id, currency: client.currency ?? undefined }}
+      />
     </div>
   )
-} 
+}

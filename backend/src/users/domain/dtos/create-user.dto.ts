@@ -5,8 +5,10 @@ import {
   MinLength,
   MaxLength,
   Matches,
-  IsJSON,
+  IsObject,
+  IsEnum,
 } from 'class-validator';
+import { Role } from '../enums/role.enum';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export class CreateUserDto {
@@ -54,6 +56,11 @@ export class CreateUserDto {
     example: { department: 'Engineering', location: 'New York' },
   })
   @IsOptional()
-  @IsJSON()
+  @IsObject()
   metadata?: Record<string, any>;
+
+  @ApiPropertyOptional({ enum: Role, default: Role.VIEWER })
+  @IsOptional()
+  @IsEnum(Role)
+  role?: Role;
 }

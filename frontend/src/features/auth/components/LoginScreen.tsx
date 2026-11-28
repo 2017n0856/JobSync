@@ -1,36 +1,14 @@
 import { useState, useEffect } from 'react'
-import { useNavigate, Link, useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { safeRedirect } from '../redirect'
 import { Form, Input, Button, Card, Typography } from 'antd'
 import { UserOutlined, LockOutlined, EyeInvisibleOutlined, EyeTwoTone } from '@ant-design/icons'
-import styled from 'styled-components'
 import { useAuthStore } from '../../../app/store/authStore'
 import { getApiUrl, API_ENDPOINTS } from '../../../shared/constants/api'
 import { useAuthRedirect } from '../hooks/useAuthRedirect'
 import { notificationService } from '../../../shared/utils/notification'
 
 const { Title, Text } = Typography
-
-const LoginContainer = styled.div`
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
-  padding: 20px;
-`
-
-const LoginCard = styled(Card)`
-  width: 100%;
-  max-width: 400px;
-  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
-  border-radius: 12px;
-`
-
-const StyledForm = styled(Form)`
-  .ant-form-item {
-    margin-bottom: 24px;
-  }
-`
 
 export default function LoginScreen() {
   const [isLoading, setIsLoading] = useState(false)
@@ -63,7 +41,8 @@ export default function LoginScreen() {
       if (response.ok) {
         const data = await response.json()
         login(data.user, data.accessToken)
-        navigate('/dashboard')
+        // Go back to the page that sent us here (GuestRoute also handles this).
+        navigate(safeRedirect(searchParams.get('redirect')), { replace: true })
       } else {
         const errorData = await response.json()
         notificationService.error({
@@ -71,7 +50,7 @@ export default function LoginScreen() {
           description: errorData.message || 'Please check your credentials and try again.'
         })
       }
-    } catch (error) {
+    } catch {
       notificationService.error({
         message: 'Connection Error',
         description: 'An error occurred. Please check your connection and try again.'
@@ -82,8 +61,8 @@ export default function LoginScreen() {
   }
 
   return (
-    <LoginContainer>
-      <LoginCard>
+    <div className="login-page">
+      <Card className="login-card">
         <div style={{ textAlign: 'center', marginBottom: 32 }}>
           <Title level={2} style={{ marginBottom: 8 }}>
             Welcome Back
@@ -93,9 +72,10 @@ export default function LoginScreen() {
           </Text>
         </div>
 
-        <StyledForm
+        <Form
+          className="login-form"
           name="login"
-          onFinish={(values: any) => handleSubmit(values)}
+          onFinish={(values: { email: string; password: string }) => handleSubmit(values)}
           autoComplete="off"
           layout="vertical"
         >
@@ -138,14 +118,11 @@ export default function LoginScreen() {
 
           <div style={{ textAlign: 'center' }}>
             <Text type="secondary">
-              Don't have an account?{' '}
-              <Link to="/signup" style={{ color: '#1890ff' }}>
-                Sign up
-              </Link>
+              No account? Ask an admin to create one.
             </Text>
           </div>
-        </StyledForm>
-      </LoginCard>
-    </LoginContainer>
+        </Form>
+      </Card>
+    </div>
   )
 } 

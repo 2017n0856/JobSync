@@ -1,330 +1,105 @@
-import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { 
-  Card, 
-  Typography, 
-  Button, 
-  Table, 
-  Input,
-  Tag,
-  message
-} from 'antd'
-import { 
-  PlusOutlined, 
-  SearchOutlined
-} from '@ant-design/icons'
-import styled from 'styled-components'
-import { useWorkerStore } from '../../../app/store/workerStore'
-import { Worker, WorkerFilters, Country } from '../../../shared/types/worker'
-import CreateWorkerModal from './CreateWorkerModal'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Button, Card, Segmented, Space, Table, Tag } from 'antd'
+import type { ColumnsType, TablePaginationConfig } from 'antd/es/table'
+import { PlusOutlined } from '@ant-design/icons'
+import PageHeader from '../../../shared/components/common/PageHeader'
+import SearchInput from '../../../shared/components/form/SearchInput'
+import { usePermissions } from '../../../shared/hooks/usePermissions'
+import { useUrlFilters } from '../../../shared/hooks/useUrlFilters'
+import type { Worker, WorkerFilters } from '../../../shared/types/worker'
+import { useWorkers } from '../api'
+import WorkerFormModal from './WorkerFormModal'
 
-const { Title, Text } = Typography
+type Filters = WorkerFilters & Record<string, string | number | undefined>
 
-const PageHeader = styled.div`
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 24px;
-`
-
-const FilterSection = styled.div`
-  margin-bottom: 24px;
-  padding: 16px;
-  background: #fafafa;
-  border-radius: 6px;
-`
-
-const FilterRow = styled.div`
-  display: flex;
-  gap: 16px;
-  align-items: center;
-  flex-wrap: wrap;
-`
-
-const useDebounce = (value: string, delay: number) => {
-  const [debouncedValue, setDebouncedValue] = useState(value)
-
-  useEffect(() => {
-    const handler = setTimeout(() => {
-      setDebouncedValue(value)
-    }, delay)
-
-    return () => {
-      clearTimeout(handler)
-    }
-  }, [value, delay])
-
-  return debouncedValue
-}
+const tags = (list?: string[]) => (list?.length ? list.map((t) => <Tag key={t}>{t}</Tag>) : '-')
 
 export default function WorkersPage() {
-  const navigate = useNavigate()
-  
-  const {
-    workers,
-    total,
-    page,
-    limit,
-    isLoading,
-    error,
-    fetchWorkers,
-    clearError
-  } = useWorkerStore()
+  const { canCreate } = usePermissions()
+  const [createOpen, setCreateOpen] = useState(false)
+  const { filters, setFilters } = useUrlFilters<Filters>(['page', 'limit'], { page: 1, limit: 10 })
+  const { data, isFetching } = useWorkers(filters)
 
-  const [filters, setFilters] = useState<WorkerFilters>({
-    page: 1,
-    limit: 10,
-  })
-  
-  const [nameSearchValue, setNameSearchValue] = useState('')
-  const [countrySearchValue, setCountrySearchValue] = useState('')
-  const [instituteSearchValue, setInstituteSearchValue] = useState('')
-  const [specialtySearchValue, setSpecialtySearchValue] = useState('')
-  const [createModalVisible, setCreateModalVisible] = useState(false)
-  
-  const debouncedNameSearch = useDebounce(nameSearchValue, 800)
-  const debouncedCountrySearch = useDebounce(countrySearchValue, 800)
-  const debouncedInstituteSearch = useDebounce(instituteSearchValue, 800)
-  const debouncedSpecialtySearch = useDebounce(specialtySearchValue, 800)
-
-  const pagination = {
-    current: page,
-    pageSize: limit,
-    total: total,
-  }
-
-  useEffect(() => {
-    const newFilters = {
-      ...filters,
-      name: debouncedNameSearch || undefined,
-      country: debouncedCountrySearch || undefined,
-      instituteName: debouncedInstituteSearch || undefined,
-      specialty: debouncedSpecialtySearch || undefined,
-      page: 1,
-    }
-    setFilters(newFilters)
-  }, [debouncedNameSearch, debouncedCountrySearch, debouncedInstituteSearch, debouncedSpecialtySearch])
-
-  useEffect(() => {
-    fetchWorkers(filters)
-  }, [fetchWorkers, filters.page, filters.limit, filters.name, filters.country, filters.instituteName, filters.specialty])
-
-  useEffect(() => {
-    return () => {
-      clearError()
-    }
-  }, [clearError])
-
-  useEffect(() => {
-    if (error) {
-      message.error('Failed to load workers')
-    }
-  }, [error])
-
-  const handleNameSearchChange = (value: string) => {
-    setNameSearchValue(value)
-  }
-
-  const handleCountrySearchChange = (value: string) => {
-    setCountrySearchValue(value)
-  }
-
-  const handleInstituteSearchChange = (value: string) => {
-    setInstituteSearchValue(value)
-  }
-
-  const handleSpecialtySearchChange = (value: string) => {
-    setSpecialtySearchValue(value)
-  }
-
-  const handleTableChange = (pagination: any) => {
-    const newFilters = { 
-      ...filters, 
-      page: pagination.current,
-      limit: pagination.pageSize 
-    }
-    setFilters(newFilters)
-  }
-
-  const handleWorkerClick = (id: number) => {
-    navigate(`/workers/${id}`)
-  }
-
-  const handleCreateWorker = () => {
-    setCreateModalVisible(true)
-  }
-
-  const handleCreateSuccess = () => {
-    setFilters({ ...filters })
-  }
-
-  const columns = [
-    {
-      title: '#',
-      key: 'serial',
-      width: 60,
-      render: (_: any, __: Worker, index: number) => {
-        const currentPage = pagination.current
-        const pageSize = pagination.pageSize
-        return (
-          <Typography.Text>
-            {((currentPage - 1) * pageSize) + index + 1}
-          </Typography.Text>
-        )
-      },
-    },
+  const columns: ColumnsType<Worker> = [
     {
       title: 'Name',
       dataIndex: 'name',
-      key: 'name',
-      render: (name: string, record: Worker) => (
-        <Button 
-          type="link" 
-          onClick={() => handleWorkerClick(record.id)}
-          style={{ padding: 0, height: 'auto', fontWeight: 'bold' }}
-        >
-          {name}
-        </Button>
+      render: (name: string, w) => (
+        <Space>
+          <Link to={`/workers/${w.id}`} style={{ fontWeight: 600 }}>
+            {name}
+          </Link>
+          {w.isSelf && <Tag color="purple">Me</Tag>}
+          {!w.isActive && <Tag>Archived</Tag>}
+        </Space>
       ),
     },
-    {
-      title: 'Country',
-      dataIndex: 'country',
-      key: 'country',
-      render: (country: Country) => (
-        <Typography.Text>
-          {country || '-'}
-        </Typography.Text>
-      ),
-    },
-    {
-      title: 'Institute',
-      dataIndex: 'institute',
-      key: 'institute',
-      render: (institute: { id: number; name: string }) => (
-        <Typography.Text>
-          {institute?.name || '-'}
-        </Typography.Text>
-      ),
-    },
-    {
-      title: 'Specialties',
-      dataIndex: 'specialties',
-      key: 'specialties',
-      render: (specialties: string[]) => (
-        <div>
-          {specialties && specialties.length > 0 ? (
-            specialties.slice(0, 4).map((specialty, index) => (
-              <Tag key={index} color="blue" style={{ marginBottom: 4 }}>
-                {specialty}
-              </Tag>
-            ))
-          ) : (
-            <Typography.Text type="secondary">-</Typography.Text>
-          )}
-          {specialties && specialties.length > 4 && (
-            <Tag color="default">+{specialties.length - 4} more</Tag>
-          )}
-        </div>
-      ),
-    },
+    { title: 'Qualification', dataIndex: 'qualification', render: (v) => v || '-' },
+    { title: 'Domains', dataIndex: 'domains', render: tags },
+    { title: 'Specialties', dataIndex: 'specialties', render: tags },
+    { title: 'Phone', dataIndex: 'phoneNumber', render: (v) => v || '-' },
   ]
 
   return (
     <div>
-      <PageHeader>
-        <div>
-          <Title level={2}>Workers</Title>
-          <Text type="secondary">
-            Manage your workforce and their assignments.
-          </Text>
-        </div>
-        <Button 
-          type="primary" 
-          icon={<PlusOutlined />} 
-          size="large"
-          onClick={handleCreateWorker}
-        >
-          Add Worker
-        </Button>
-      </PageHeader>
+      <PageHeader
+        title="Workers"
+        subtitle="Helpers who do the work."
+        extra={
+          canCreate && (
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
+              Add worker
+            </Button>
+          )
+        }
+      />
 
-      <FilterSection>
-        <FilterRow>
-          <div>
-            <Text strong style={{ display: 'block', marginBottom: 4 }}>
-              Filter by Name
-            </Text>
-            <Input
-              placeholder="Search workers by name..."
-              allowClear
-              onChange={(e) => handleNameSearchChange(e.target.value)}
-              style={{ width: 250 }}
-              prefix={<SearchOutlined />}
-            />
-          </div>
-          <div>
-            <Text strong style={{ display: 'block', marginBottom: 4 }}>
-              Filter by Country
-            </Text>
-            <Input
-              placeholder="Search workers by country..."
-              allowClear
-              onChange={(e) => handleCountrySearchChange(e.target.value)}
-              style={{ width: 250 }}
-              prefix={<SearchOutlined />}
-            />
-          </div>
-          <div>
-            <Text strong style={{ display: 'block', marginBottom: 4 }}>
-              Filter by Institute
-            </Text>
-            <Input
-              placeholder="Search workers by institute..."
-              allowClear
-              onChange={(e) => handleInstituteSearchChange(e.target.value)}
-              style={{ width: 250 }}
-              prefix={<SearchOutlined />}
-            />
-          </div>
-          <div>
-            <Text strong style={{ display: 'block', marginBottom: 4 }}>
-              Filter by Specialty
-            </Text>
-            <Input
-              placeholder="Search workers by specialty..."
-              allowClear
-              onChange={(e) => handleSpecialtySearchChange(e.target.value)}
-              style={{ width: 250 }}
-              prefix={<SearchOutlined />}
-            />
-          </div>
-        </FilterRow>
-      </FilterSection>
+      <Card size="small" style={{ marginBottom: 16 }}>
+        <Space wrap size={[8, 8]}>
+          <SearchInput icon placeholder="Name" value={filters.name ?? ''} onChange={(v) => setFilters({ name: v || undefined })} style={{ width: 180 }} />
+          <SearchInput placeholder="Domain" value={filters.domain ?? ''} onChange={(v) => setFilters({ domain: v || undefined })} style={{ width: 150 }} />
+          <SearchInput placeholder="Specialty" value={filters.specialty ?? ''} onChange={(v) => setFilters({ specialty: v || undefined })} style={{ width: 150 }} />
+          <SearchInput placeholder="Qualification" value={filters.qualification ?? ''} onChange={(v) => setFilters({ qualification: v || undefined })} style={{ width: 150 }} />
+          <Tag.CheckableTag
+            checked={filters.hasUnpaid === 'true'}
+            onChange={(on) => setFilters({ hasUnpaid: on ? 'true' : undefined })}
+          >
+            Owed money
+          </Tag.CheckableTag>
+          <Segmented
+            size="small"
+            value={filters.active ?? 'true'}
+            onChange={(v) => setFilters({ active: v === 'true' ? undefined : (v as Filters['active']) })}
+            options={[
+              { label: 'Active', value: 'true' },
+              { label: 'Archived', value: 'false' },
+              { label: 'All', value: 'all' },
+            ]}
+          />
+        </Space>
+      </Card>
 
       <Card>
-        <Table
-          columns={columns}
-          dataSource={workers}
+        <Table<Worker>
           rowKey="id"
-          loading={isLoading}
-          bordered
+          columns={columns}
+          dataSource={data?.workers}
+          loading={isFetching}
+          scroll={{ x: 800 }}
+          locale={{ emptyText: 'No workers match' }}
           pagination={{
-            ...pagination,
+            current: filters.page ?? 1,
+            pageSize: filters.limit ?? 10,
+            total: data?.total ?? 0,
             showSizeChanger: true,
-            showQuickJumper: true,
-            showTotal: (total, range) =>
-              `${range[0]}-${range[1]} of ${total} workers`,
+            showTotal: (total, range) => `${range[0]}-${range[1]} of ${total} workers`,
           }}
-          onChange={handleTableChange}
+          onChange={(p: TablePaginationConfig) => setFilters({ page: p.current, limit: p.pageSize }, { resetPage: false })}
         />
       </Card>
 
-      <CreateWorkerModal
-        visible={createModalVisible}
-        onCancel={() => setCreateModalVisible(false)}
-        onSuccess={handleCreateSuccess}
-      />
+      <WorkerFormModal open={createOpen} onClose={() => setCreateOpen(false)} />
     </div>
   )
-} 
+}

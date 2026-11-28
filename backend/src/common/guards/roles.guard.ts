@@ -3,6 +3,10 @@ import { Reflector } from '@nestjs/core';
 import { Role } from '../../users/domain/enums/role.enum';
 import { ROLES_KEY } from '../decorators/roles.decorator';
 
+/**
+ * Enforces @Roles(...). Must run after JwtAuthGuard so request.user is set:
+ * @UseGuards(JwtAuthGuard, RolesGuard, HttpMethodGuard)
+ */
 @Injectable()
 export class RolesGuard implements CanActivate {
   constructor(private reflector: Reflector) {}
@@ -13,11 +17,11 @@ export class RolesGuard implements CanActivate {
       context.getClass(),
     ]);
 
-    if (!requiredRoles) {
+    if (!requiredRoles || requiredRoles.length === 0) {
       return true;
     }
 
     const { user } = context.switchToHttp().getRequest();
-    return requiredRoles.some((role) => user.role === role);
+    return !!user && requiredRoles.includes(user.role);
   }
-} 
+}

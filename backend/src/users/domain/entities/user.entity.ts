@@ -5,7 +5,7 @@ import {
   CreateDateColumn,
   UpdateDateColumn,
 } from 'typeorm';
-import { IsOptional, IsJSON } from 'class-validator';
+import { Exclude } from 'class-transformer';
 import { Role } from '../enums/role.enum';
 
 @Entity('user')
@@ -25,6 +25,7 @@ export class User {
   @Column({ type: 'varchar', length: 50, nullable: false, unique: true })
   username: string;
 
+  @Exclude()
   @Column({ type: 'varchar', length: 255, nullable: false })
   password: string;
 
@@ -37,8 +38,6 @@ export class User {
   role: Role;
 
   @Column({ type: 'json', nullable: true })
-  @IsJSON()
-  @IsOptional()
   metadata?: Record<string, any>;
 
   @CreateDateColumn({ name: 'created_at' })

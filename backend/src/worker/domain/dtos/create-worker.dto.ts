@@ -3,9 +3,9 @@ import {
   IsOptional,
   IsString,
   IsEnum,
-  IsJSON,
-  IsNumber,
+  IsObject,
   IsArray,
+  IsBoolean,
   MinLength,
   MaxLength,
 } from 'class-validator';
@@ -15,75 +15,69 @@ import { Currency } from '../../../common/enums/currency.enum';
 import { IsPhoneNumber } from '../../../common/validators/phone.validator';
 
 export class CreateWorkerDto {
-  @ApiProperty({
-    description: 'Worker name (must be unique)',
-    example: 'Jane Smith',
-    minLength: 2,
-    maxLength: 50,
-  })
+  @ApiProperty({ description: 'Worker name (unique)', example: 'Shahzeb' })
   @IsString()
   @MinLength(2)
-  @MaxLength(50)
+  @MaxLength(100)
   name: string;
 
-  @ApiPropertyOptional({
-    description: 'Country where the worker is located',
-    enum: Country,
-    example: Country.AUSTRALIA,
-  })
+  @ApiPropertyOptional({ enum: Country })
   @IsEnum(Country)
   @IsOptional()
   country?: Country;
 
-  @ApiPropertyOptional({
-    description: 'Worker phone number',
-    example: '+61412345678',
-  })
+  @ApiPropertyOptional({ example: '+923086676974' })
   @IsPhoneNumber()
   @IsOptional()
   phoneNumber?: string;
 
-  @ApiPropertyOptional({
-    description: 'Worker email address',
-    example: 'jane.smith@example.com',
-    maxLength: 50,
-  })
+  @ApiPropertyOptional()
   @IsEmail()
   @IsOptional()
-  @MaxLength(50)
+  @MaxLength(100)
   email?: string;
 
-  @ApiPropertyOptional({
-    description: 'Preferred currency for payments',
-    enum: Currency,
-    example: Currency.PKR,
-  })
+  @ApiPropertyOptional({ enum: Currency })
   @IsEnum(Currency)
   @IsOptional()
   currency?: Currency;
 
-  @ApiPropertyOptional({
-    description: 'ID of the associated institute',
-    example: 1,
-  })
-  @IsNumber()
+  @ApiPropertyOptional({ example: 'PhD Accounting & Finance' })
+  @IsString()
   @IsOptional()
-  instituteId?: number;
+  @MaxLength(255)
+  qualification?: string;
 
-  @ApiPropertyOptional({
-    description: 'Additional metadata as JSON',
-    example: { experience: '5 years', education: 'Masters Degree' },
-  })
-  @IsJSON()
-  @IsOptional()
-  metadata?: Record<string, any>;
-
-  @ApiPropertyOptional({
-    description: 'Worker specialties/skills',
-    isArray: true,
-    example: ['FINANCE', 'ANALYSIS'],
-  })
+  @ApiPropertyOptional({ type: [String], example: ['Accounting', 'Finance'] })
   @IsArray()
+  @IsString({ each: true })
+  @IsOptional()
+  domains?: string[];
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsArray()
+  @IsString({ each: true })
   @IsOptional()
   specialties?: string[];
+
+  @ApiPropertyOptional({ description: 'Bank / wallet details (stored encrypted)' })
+  @IsString()
+  @IsOptional()
+  @MaxLength(500)
+  bankDetails?: string | null;
+
+  @ApiPropertyOptional({ description: 'In-house worker ("Me")', default: false })
+  @IsBoolean()
+  @IsOptional()
+  isSelf?: boolean;
+
+  @ApiPropertyOptional({ default: true, description: 'false = archived' })
+  @IsBoolean()
+  @IsOptional()
+  isActive?: boolean;
+
+  @ApiPropertyOptional({ type: Object })
+  @IsObject()
+  @IsOptional()
+  metadata?: Record<string, any>;
 }

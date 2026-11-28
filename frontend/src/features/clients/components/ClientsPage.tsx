@@ -1,290 +1,84 @@
-import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { 
-  Card, 
-  Typography, 
-  Button, 
-  Table, 
-  Input
-} from 'antd'
-import { 
-  PlusOutlined, 
-  SearchOutlined
-} from '@ant-design/icons'
-import styled from 'styled-components'
-import { useClientStore } from '../../../app/store/clientStore'
-import { Client, ClientFilters, Country } from '../../../shared/types/client'
-import { notificationService } from '../../../shared/utils/notification'
-import CreateClientModal from './CreateClientModal'
+import { useState } from 'react'
+import { Button, Card, Segmented, Space, Tag } from 'antd'
+import { PlusOutlined } from '@ant-design/icons'
+import PageHeader from '../../../shared/components/common/PageHeader'
+import SearchInput from '../../../shared/components/form/SearchInput'
+import CountrySelect from '../../../shared/components/form/CountrySelect'
+import { InstituteSelect } from '../../../shared/components/form/RemoteSelect'
+import { usePermissions } from '../../../shared/hooks/usePermissions'
+import { useUrlFilters } from '../../../shared/hooks/useUrlFilters'
+import type { ClientFilters } from '../../../shared/types/client'
+import { useInstitute } from '../../institutes/api'
+import ClientFormModal from './ClientFormModal'
+import ClientsTable from './ClientsTable'
 
-const { Title, Text } = Typography
-
-const PageHeader = styled.div`
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 24px;
-`
-
-const FilterSection = styled.div`
-  margin-bottom: 24px;
-  padding: 16px;
-  background: #fafafa;
-  border-radius: 6px;
-`
-
-const FilterRow = styled.div`
-  display: flex;
-  gap: 16px;
-  align-items: center;
-  flex-wrap: wrap;
-`
-
-const useDebounce = (value: string, delay: number) => {
-  const [debouncedValue, setDebouncedValue] = useState(value)
-
-  useEffect(() => {
-    const handler = setTimeout(() => {
-      setDebouncedValue(value)
-    }, delay)
-
-    return () => {
-      clearTimeout(handler)
-    }
-  }, [value, delay])
-
-  return debouncedValue
-}
+type Filters = ClientFilters & Record<string, string | number | undefined>
 
 export default function ClientsPage() {
-  const navigate = useNavigate()
-  
-  const {
-    clients,
-    total,
-    page,
-    limit,
-    isLoading,
-    error,
-    fetchClients,
-    clearError
-  } = useClientStore()
-
-  const [filters, setFilters] = useState<ClientFilters>({
-    page: 1,
-    limit: 10,
-  })
-  
-  const [nameSearchValue, setNameSearchValue] = useState('')
-  const [countrySearchValue, setCountrySearchValue] = useState('')
-  const [instituteSearchValue, setInstituteSearchValue] = useState('')
-  const [createModalVisible, setCreateModalVisible] = useState(false)
-  
-  const debouncedNameSearch = useDebounce(nameSearchValue, 800)
-  const debouncedCountrySearch = useDebounce(countrySearchValue, 800)
-  const debouncedInstituteSearch = useDebounce(instituteSearchValue, 800)
-
-  const pagination = {
-    current: page,
-    pageSize: limit,
-    total: total,
-  }
-
-  useEffect(() => {
-    const newFilters = {
-      ...filters,
-      name: debouncedNameSearch || undefined,
-      country: debouncedCountrySearch || undefined,
-      instituteName: debouncedInstituteSearch || undefined,
-      page: 1,
-    }
-    setFilters(newFilters)
-  }, [debouncedNameSearch, debouncedCountrySearch, debouncedInstituteSearch])
-
-  useEffect(() => {
-    fetchClients(filters)
-  }, [fetchClients, filters.page, filters.limit, filters.name, filters.country, filters.instituteName])
-
-  useEffect(() => {
-    return () => {
-      clearError()
-    }
-  }, [clearError])
-
-  useEffect(() => {
-    if (error) {
-      notificationService.apiError('Failed to load clients', error)
-    }
-  }, [error])
-
-  const handleNameSearchChange = (value: string) => {
-    setNameSearchValue(value)
-  }
-
-  const handleCountrySearchChange = (value: string) => {
-    setCountrySearchValue(value)
-  }
-
-  const handleInstituteSearchChange = (value: string) => {
-    setInstituteSearchValue(value)
-  }
-
-  const handleTableChange = (pagination: any) => {
-    const newFilters = { 
-      ...filters, 
-      page: pagination.current,
-      limit: pagination.pageSize 
-    }
-    setFilters(newFilters)
-  }
-
-  const handleClientClick = (id: number) => {
-    navigate(`/clients/${id}`)
-  }
-
-  const handleCreateClient = () => {
-    setCreateModalVisible(true)
-  }
-
-  const handleCreateSuccess = () => {
-    fetchClients(filters)
-  }
-
-  const columns = [
-    {
-      title: '#',
-      key: 'serial',
-      width: 60,
-      render: (_: any, __: Client, index: number) => {
-        const currentPage = pagination.current
-        const pageSize = pagination.pageSize
-        return (
-          <Typography.Text>
-            {((currentPage - 1) * pageSize) + index + 1}
-          </Typography.Text>
-        )
-      },
-    },
-    {
-      title: 'Name',
-      dataIndex: 'name',
-      key: 'name',
-      render: (name: string, record: Client) => (
-        <Button 
-          type="link" 
-          onClick={() => handleClientClick(record.id)}
-          style={{ padding: 0, height: 'auto', fontWeight: 'bold' }}
-        >
-          {name}
-        </Button>
-      ),
-    },
-    {
-      title: 'Country',
-      dataIndex: 'country',
-      key: 'country',
-      render: (country: Country) => (
-        <Typography.Text>
-          {country || '-'}
-        </Typography.Text>
-      ),
-    },
-    {
-      title: 'Institute',
-      dataIndex: 'institute',
-      key: 'institute',
-      render: (institute: { id: number; name: string }) => (
-        <Typography.Text>
-          {institute?.name || '-'}
-        </Typography.Text>
-      ),
-    },
-  ]
+  const { canCreate } = usePermissions()
+  const [createOpen, setCreateOpen] = useState(false)
+  const { filters, setFilters } = useUrlFilters<Filters>(['page', 'limit', 'instituteId'], { page: 1, limit: 10 })
+  const institute = useInstitute(filters.instituteId ?? NaN)
 
   return (
     <div>
-      <PageHeader>
-        <div>
-          <Title level={2}>Clients</Title>
-          <Text type="secondary">
-            Manage your client relationships and information.
-          </Text>
-        </div>
-        <Button 
-          type="primary" 
-          icon={<PlusOutlined />} 
-          size="large"
-          onClick={handleCreateClient}
-        >
-          Add Client
-        </Button>
-      </PageHeader>
+      <PageHeader
+        title="Clients"
+        subtitle="Students you do work for."
+        extra={
+          canCreate && (
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
+              Add client
+            </Button>
+          )
+        }
+      />
 
-      <FilterSection>
-        <FilterRow>
-          <div>
-            <Text strong style={{ display: 'block', marginBottom: 4 }}>
-              Filter by Name
-            </Text>
-            <Input
-              placeholder="Search clients by name..."
-              allowClear
-              onChange={(e) => handleNameSearchChange(e.target.value)}
-              style={{ width: 250 }}
-              prefix={<SearchOutlined />}
-            />
-          </div>
-          <div>
-            <Text strong style={{ display: 'block', marginBottom: 4 }}>
-              Filter by Country
-            </Text>
-            <Input
-              placeholder="Search clients by country..."
-              allowClear
-              onChange={(e) => handleCountrySearchChange(e.target.value)}
-              style={{ width: 250 }}
-              prefix={<SearchOutlined />}
-            />
-          </div>
-          <div>
-            <Text strong style={{ display: 'block', marginBottom: 4 }}>
-              Filter by Institute
-            </Text>
-            <Input
-              placeholder="Search clients by institute..."
-              allowClear
-              onChange={(e) => handleInstituteSearchChange(e.target.value)}
-              style={{ width: 250 }}
-              prefix={<SearchOutlined />}
-            />
-          </div>
-        </FilterRow>
-      </FilterSection>
-
-      <Card>
-        <Table
-          columns={columns}
-          dataSource={clients}
-          rowKey="id"
-          loading={isLoading}
-          bordered
-          pagination={{
-            ...pagination,
-            showSizeChanger: true,
-            showQuickJumper: true,
-            showTotal: (total, range) =>
-              `${range[0]}-${range[1]} of ${total} clients`,
-          }}
-          onChange={handleTableChange}
-          scroll={{ x: 800 }}
-        />
+      <Card size="small" style={{ marginBottom: 16 }}>
+        <Space wrap size={[8, 8]}>
+          <SearchInput
+            icon
+            placeholder="Name"
+            value={filters.name ?? ''}
+            onChange={(v) => setFilters({ name: v || undefined })}
+            style={{ width: 200 }}
+          />
+          <InstituteSelect
+            placeholder="Institute"
+            value={filters.instituteId}
+            initialOption={institute.data}
+            onChange={(v) => setFilters({ instituteId: v })}
+            style={{ width: 200 }}
+          />
+          <CountrySelect
+            value={filters.country}
+            onChange={(v) => setFilters({ country: v || undefined })}
+            style={{ width: 180 }}
+          />
+          <Tag.CheckableTag
+            checked={filters.hasPendingPayment === 'true'}
+            onChange={(on) => setFilters({ hasPendingPayment: on ? 'true' : undefined })}
+          >
+            Owes money
+          </Tag.CheckableTag>
+          <Segmented
+            size="small"
+            value={filters.active ?? 'true'}
+            onChange={(v) => setFilters({ active: v === 'true' ? undefined : (v as Filters['active']) })}
+            options={[
+              { label: 'Active', value: 'true' },
+              { label: 'Archived', value: 'false' },
+              { label: 'All', value: 'all' },
+            ]}
+          />
+        </Space>
       </Card>
 
-      <CreateClientModal
-        visible={createModalVisible}
-        onCancel={() => setCreateModalVisible(false)}
-        onSuccess={handleCreateSuccess}
-      />
+      <Card>
+        <ClientsTable filters={filters} onChange={(p) => setFilters(p, { resetPage: false })} />
+      </Card>
+
+      <ClientFormModal open={createOpen} onClose={() => setCreateOpen(false)} />
     </div>
   )
-} 
+}

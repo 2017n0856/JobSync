@@ -1,261 +1,100 @@
-import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { 
-  Card, 
-  Typography, 
-  Button, 
-  Table, 
-  Input,
-  message
-} from 'antd'
-import { 
-  PlusOutlined, 
-  SearchOutlined
-} from '@ant-design/icons'
-import styled from 'styled-components'
-import { useInstituteStore } from '../../../app/store/instituteStore'
-import { Institute, InstituteFilters } from '../../../shared/types/institute'
-import CreateInstituteModal from './CreateInstituteModal'
-
-const { Title, Text } = Typography
-
-const PageHeader = styled.div`
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  margin-bottom: 24px;
-`
-
-const FilterSection = styled.div`
-  margin-bottom: 24px;
-  padding: 16px;
-  background: #fafafa;
-  border-radius: 6px;
-`
-
-const FilterRow = styled.div`
-  display: flex;
-  gap: 16px;
-  align-items: center;
-  flex-wrap: wrap;
-`
-
-const useDebounce = (value: string, delay: number) => {
-  const [debouncedValue, setDebouncedValue] = useState(value)
-
-  useEffect(() => {
-    const handler = setTimeout(() => {
-      setDebouncedValue(value)
-    }, delay)
-
-    return () => {
-      clearTimeout(handler)
-    }
-  }, [value, delay])
-
-  return debouncedValue
-}
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Button, Card, Input, Space, Table } from 'antd'
+import type { ColumnsType, TablePaginationConfig } from 'antd/es/table'
+import { PlusOutlined, SearchOutlined } from '@ant-design/icons'
+import PageHeader from '../../../shared/components/common/PageHeader'
+import CountrySelect from '../../../shared/components/form/CountrySelect'
+import { useDebounce } from '../../../shared/hooks/useDebounce'
+import { usePermissions } from '../../../shared/hooks/usePermissions'
+import type { Institute } from '../../../shared/types/institute'
+import { useInstitutes } from '../api'
+import InstituteFormModal from './InstituteFormModal'
 
 export default function InstitutesPage() {
-  const navigate = useNavigate()
-  
-  const {
-    institutes,
-    total,
+  const { canCreate } = usePermissions()
+  const [page, setPage] = useState(1)
+  const [limit, setLimit] = useState(10)
+  const [search, setSearch] = useState({ name: '', country: '' })
+  const debounced = useDebounce(search, 400)
+  const [createOpen, setCreateOpen] = useState(false)
+
+  // Backend requires at least 2 characters for these filters.
+  const term = (v: string) => (v.trim().length >= 2 ? v.trim() : undefined)
+  const { data, isFetching } = useInstitutes({
+    name: term(debounced.name),
+    country: term(debounced.country),
     page,
     limit,
-    isLoading,
-    error,
-    fetchInstitutes,
-    clearError
-  } = useInstituteStore()
-
-  const [filters, setFilters] = useState<InstituteFilters>({
-    page: 1,
-    limit: 10,
   })
-  
-  const [nameSearchValue, setNameSearchValue] = useState('')
-  const [countrySearchValue, setCountrySearchValue] = useState('')
-  const [createModalVisible, setCreateModalVisible] = useState(false)
-  
-  const debouncedNameSearch = useDebounce(nameSearchValue, 800)
-  const debouncedCountrySearch = useDebounce(countrySearchValue, 800)
 
-  const pagination = {
-    current: page,
-    pageSize: limit,
-    total: total,
+  const updateSearch = (key: keyof typeof search) => (e: React.ChangeEvent<HTMLInputElement>) => {
+    setSearch((s) => ({ ...s, [key]: e.target.value }))
+    setPage(1)
   }
 
-  useEffect(() => {
-    const newFilters = {
-      ...filters,
-      name: debouncedNameSearch || undefined,
-      country: debouncedCountrySearch || undefined,
-      page: 1,
-    }
-    setFilters(newFilters)
-  }, [debouncedNameSearch, debouncedCountrySearch])
-
-  useEffect(() => {
-    fetchInstitutes(filters)
-  }, [fetchInstitutes, filters.page, filters.limit, filters.name, filters.country])
-
-  useEffect(() => {
-    return () => {
-      clearError()
-    }
-  }, [clearError])
-
-  useEffect(() => {
-    if (error) {
-      message.error('Failed to load institutes')
-    }
-  }, [error])
-
-  const handleNameSearchChange = (value: string) => {
-    setNameSearchValue(value)
-  }
-
-  const handleCountrySearchChange = (value: string) => {
-    setCountrySearchValue(value)
-  }
-
-  const handleTableChange = (pagination: any) => {
-    const newFilters = { 
-      ...filters, 
-      page: pagination.current,
-      limit: pagination.pageSize 
-    }
-    setFilters(newFilters)
-  }
-
-  const handleInstituteClick = (id: number) => {
-    navigate(`/institutes/${id}`)
-  }
-
-  const handleCreateInstitute = () => {
-    setCreateModalVisible(true)
-  }
-
-  const handleCreateSuccess = () => {
-    setFilters({ ...filters })
-  }
-
-  const columns = [
-    {
-      title: '#',
-      key: 'serial',
-      width: 60,
-      render: (_: any, __: Institute, index: number) => {
-        const currentPage = pagination.current
-        const pageSize = pagination.pageSize
-        return (
-          <Typography.Text>
-            {((currentPage - 1) * pageSize) + index + 1}
-          </Typography.Text>
-        )
-      },
-    },
+  const columns: ColumnsType<Institute> = [
     {
       title: 'Name',
       dataIndex: 'name',
-      key: 'name',
-      render: (name: string, record: Institute) => (
-        <Button 
-          type="link" 
-          onClick={() => handleInstituteClick(record.id)}
-          style={{ padding: 0, height: 'auto', fontWeight: 'bold' }}
-        >
+      render: (name: string, i) => (
+        <Link to={`/institutes/${i.id}`} style={{ fontWeight: 600 }}>
           {name}
-        </Button>
+        </Link>
       ),
     },
-    {
-      title: 'Country',
-      dataIndex: 'country',
-      key: 'country',
-      render: (country: string) => (
-        <Typography.Text>
-          {country || '-'}
-        </Typography.Text>
-      ),
-    },
+    { title: 'Country', dataIndex: 'country', render: (v) => v || '-' },
   ]
 
   return (
     <div>
-      <PageHeader>
-        <div>
-          <Title level={2}>Institutes</Title>
-          <Text type="secondary">
-            Manage educational and training institutes.
-          </Text>
-        </div>
-        <Button 
-          type="primary" 
-          icon={<PlusOutlined />} 
-          size="large"
-          onClick={handleCreateInstitute}
-        >
-          Add Institute
-        </Button>
-      </PageHeader>
+      <PageHeader
+        title="Institutes"
+        subtitle="Universities and colleges your clients study at."
+        extra={
+          canCreate && (
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setCreateOpen(true)}>
+              Add institute
+            </Button>
+          )
+        }
+      />
 
-      <FilterSection>
-        <FilterRow>
-          <div>
-            <Text strong style={{ display: 'block', marginBottom: 4 }}>
-              Filter by Name
-            </Text>
-            <Input
-              placeholder="Search institutes by name..."
-              allowClear
-              onChange={(e) => handleNameSearchChange(e.target.value)}
-              style={{ width: 250 }}
-              prefix={<SearchOutlined />}
-            />
-          </div>
-          <div>
-            <Text strong style={{ display: 'block', marginBottom: 4 }}>
-              Filter by Country
-            </Text>
-            <Input
-              placeholder="Search institutes by country..."
-              allowClear
-              onChange={(e) => handleCountrySearchChange(e.target.value)}
-              style={{ width: 250 }}
-              prefix={<SearchOutlined />}
-            />
-          </div>
-        </FilterRow>
-      </FilterSection>
+      <Card size="small" style={{ marginBottom: 16 }}>
+        <Space wrap>
+          <Input allowClear prefix={<SearchOutlined />} placeholder="Name" value={search.name} onChange={updateSearch('name')} style={{ width: 220 }} />
+          <CountrySelect
+            value={search.country || undefined}
+            onChange={(v) => {
+              setSearch((s) => ({ ...s, country: v ?? '' }))
+              setPage(1)
+            }}
+            style={{ width: 200 }}
+          />
+        </Space>
+      </Card>
 
       <Card>
-        <Table
-          columns={columns}
-          dataSource={institutes}
+        <Table<Institute>
           rowKey="id"
-          loading={isLoading}
-          bordered
+          columns={columns}
+          dataSource={data?.institutes}
+          loading={isFetching}
           pagination={{
-            ...pagination,
+            current: page,
+            pageSize: limit,
+            total: data?.total ?? 0,
             showSizeChanger: true,
-            showQuickJumper: true,
-            showTotal: (total, range) =>
-              `${range[0]}-${range[1]} of ${total} institutes`,
+            showTotal: (total, range) => `${range[0]}-${range[1]} of ${total} institutes`,
           }}
-          onChange={handleTableChange}
-          scroll={{ x: 600 }}
+          onChange={(p: TablePaginationConfig) => {
+            setPage(p.current ?? 1)
+            setLimit(p.pageSize ?? 10)
+          }}
         />
       </Card>
 
-      <CreateInstituteModal
-        visible={createModalVisible}
-        onCancel={() => setCreateModalVisible(false)}
-        onSuccess={handleCreateSuccess}
-      />
+      <InstituteFormModal open={createOpen} onClose={() => setCreateOpen(false)} />
     </div>
   )
-} 
+}

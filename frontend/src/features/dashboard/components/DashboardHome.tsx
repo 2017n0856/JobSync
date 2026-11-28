@@ -1,115 +1,153 @@
-import { Row, Col, Card, Statistic, Typography, Button, Timeline, Space } from 'antd'
-import { 
-  UserOutlined, 
-  TeamOutlined, 
-  FileTextOutlined, 
-  BankOutlined
-} from '@ant-design/icons'
-import styled from 'styled-components'
+import { useState } from 'react'
+import { Link } from 'react-router-dom'
+import { Button, Card, Col, Row, Statistic, Table, Tag } from 'antd'
+import type { ColumnsType } from 'antd/es/table'
+import { ClockCircleOutlined, ExclamationCircleOutlined, PlusOutlined, UserDeleteOutlined, WalletOutlined } from '@ant-design/icons'
+import dayjs from 'dayjs'
+import PageHeader from '../../../shared/components/common/PageHeader'
+import { usePermissions } from '../../../shared/hooks/usePermissions'
+import { formatDate, formatMoney } from '../../../shared/utils/format'
+import { TASK_STATUS_COLORS, TASK_STATUS_LABELS, TaskStatus } from '../../../shared/types/enums'
+import type { Task } from '../../../shared/types/task'
+import { TaskFormModal } from '../../tasks'
+import { useDashboard } from '../api'
+import MonthlyChart from './MonthlyChart'
 
-const { Title, Text } = Typography
-
-const StyledCard = styled(Card)`
-  margin-bottom: 24px;
-`
-
-const StatCard = styled(Card)`
-  .ant-statistic-title {
-    color: #8c8c8c;
-    font-size: 14px;
-  }
-  .ant-statistic-content {
-    color: #262626;
-  }
-`
-
-const stats = [
-  { title: 'Total Clients', value: 12, icon: <UserOutlined />, color: '#1890ff' },
-  { title: 'Active Workers', value: 24, icon: <TeamOutlined />, color: '#52c41a' },
-  { title: 'Pending Tasks', value: 8, icon: <FileTextOutlined />, color: '#faad14' },
-  { title: 'Institutes', value: 6, icon: <BankOutlined />, color: '#722ed1' },
-]
-
-const recentActivities = [
-  {
-    color: '#52c41a',
-    children: (
-      <div>
-        <Text strong>New worker John Doe joined</Text>
-        <br />
-        <Text type="secondary">3 hours ago</Text>
-      </div>
-    ),
-  },
-  {
-    color: '#1890ff',
-    children: (
-      <div>
-        <Text strong>Task "Website Development" completed</Text>
-        <br />
-        <Text type="secondary">1 day ago</Text>
-      </div>
-    ),
-  },
-]
-
-const quickActions = [
-  { label: 'Add Client', icon: <UserOutlined /> },
-  { label: 'Add Worker', icon: <TeamOutlined /> },
-  { label: 'Create Task', icon: <FileTextOutlined /> },
-  { label: 'Add Institute', icon: <BankOutlined /> },
-]
-
+/** Simple overview: 4 cards, what's due this week, revenue vs profit for 6 months. */
 export default function DashboardHome() {
+  const { canCreate } = usePermissions()
+  const [taskOpen, setTaskOpen] = useState(false)
+  const { data, isLoading } = useDashboard()
+  const c = data?.cards
+
+  const cards = [
+    {
+      title: 'Due this week',
+      value: c?.dueThisWeek,
+      icon: <ClockCircleOutlined />,
+      to: '/tasks?dueWithinDays=7&sortBy=deadlineDate&sortOrder=ASC',
+    },
+    {
+      title: 'Overdue',
+      value: c?.overdue,
+      icon: <ExclamationCircleOutlined />,
+      to: '/tasks?overdue=true&sortBy=deadlineDate&sortOrder=ASC',
+      danger: !!c?.overdue,
+    },
+    {
+      title: 'Unassigned',
+      value: c?.unassigned,
+      icon: <UserDeleteOutlined />,
+      to: `/tasks?status=${TaskStatus.PENDING}`,
+    },
+  ]
+
+  const columns: ColumnsType<Task> = [
+    {
+      title: 'Deadline',
+      dataIndex: 'deadlineDate',
+      width: 120,
+      render: (v: string, t) => {
+        const days = dayjs(v).startOf('day').diff(dayjs().startOf('day'), 'day')
+        return (
+          <span>
+            {formatDate(v, 'ddd DD MMM')}
+            <span style={{ color: '#8c8c8c', fontSize: 12 }}>
+              {' '}
+              · {days === 0 ? 'today' : days === 1 ? 'tomorrow' : `${days}d`}
+              {t.deadlineTime ? ` ${t.deadlineTime.slice(0, 5)}` : ''}
+            </span>
+          </span>
+        )
+      },
+    },
+    { title: 'Task', dataIndex: 'name', render: (name, t) => <Link to={`/tasks/${t.id}`}>{name}</Link> },
+    { title: 'Client', key: 'client', render: (_, t) => (t.client ? <Link to={`/clients/${t.client.id}`}>{t.client.name}</Link> : '-') },
+    { title: 'Worker', key: 'worker', render: (_, t) => (t.worker ? t.worker.name : <Tag>Unassigned</Tag>) },
+    {
+      title: 'Status',
+      dataIndex: 'status',
+      width: 120,
+      render: (s: TaskStatus) => <Tag color={TASK_STATUS_COLORS[s]}>{TASK_STATUS_LABELS[s]}</Tag>,
+    },
+  ]
+
   return (
     <div>
-      <div style={{ marginBottom: 32 }}>
-        <Title level={2}>Dashboard</Title>
-        <Text type="secondary">
-          Welcome back! Here's an overview of your JobSync platform.
-        </Text>
-      </div>
+      <PageHeader
+        title="Dashboard"
+        subtitle={dayjs().format('dddd, D MMMM YYYY')}
+        extra={
+          canCreate && (
+            <Button type="primary" icon={<PlusOutlined />} onClick={() => setTaskOpen(true)}>
+              New task
+            </Button>
+          )
+        }
+      />
 
       <Row gutter={[16, 16]}>
-        {stats.map((stat, index) => (
-          <Col xs={24} sm={12} lg={6} key={index}>
-            <StatCard>
-              <Statistic
-                title={stat.title}
-                value={stat.value}
-                prefix={stat.icon}
-                valueStyle={{ color: stat.color }}
-              />
-            </StatCard>
+        {cards.map((card) => (
+          <Col xs={12} lg={6} key={card.title}>
+            <Link to={card.to}>
+              <Card hoverable size="small" style={{ height: '100%' }}>
+                <Statistic
+                  title={card.title}
+                  value={card.value ?? 0}
+                  loading={isLoading}
+                  prefix={card.icon}
+                  valueStyle={card.danger ? { color: '#cf1322' } : undefined}
+                />
+              </Card>
+            </Link>
           </Col>
         ))}
-      </Row>
-
-      <Row gutter={[16, 16]} style={{ marginTop: 24 }}>
-        <Col xs={24} lg={12}>
-          <StyledCard title="Recent Activity">
-            <Timeline items={recentActivities} />
-          </StyledCard>
-        </Col>
-
-        <Col xs={24} lg={12}>
-          <StyledCard title="Quick Actions">
-            <Space direction="vertical" style={{ width: '100%' }}>
-              {quickActions.map((action, index) => (
-                <Button
-                  key={index}
-                  type="primary"
-                  icon={action.icon}
-                  block
-                  style={{ textAlign: 'left', height: 'auto', padding: '12px 16px' }}
-                >
-                  {action.label}
-                </Button>
-              ))}
-            </Space>
-          </StyledCard>
+        <Col xs={12} lg={6}>
+          <Link to="/tasks?clientPaid=false">
+            <Card hoverable size="small" style={{ height: '100%' }}>
+              <Statistic
+                title="Clients owe you"
+                value={c?.receivablePkr ?? 0}
+                precision={0}
+                suffix={<span style={{ fontSize: 13 }}>PKR</span>}
+                loading={isLoading}
+                prefix={<WalletOutlined />}
+              />
+              <div style={{ fontSize: 12, color: '#8c8c8c', marginTop: 2 }}>
+                You owe workers {formatMoney(c?.payablePkr ?? 0, 'PKR')}
+              </div>
+            </Card>
+          </Link>
         </Col>
       </Row>
+
+      <Row gutter={[16, 16]} style={{ marginTop: 16 }}>
+        <Col xs={24} xl={14}>
+          <Card
+            title="Due in the next 7 days"
+            style={{ height: '100%' }}
+            extra={<Link to="/tasks?dueWithinDays=7&sortBy=deadlineDate&sortOrder=ASC">View all</Link>}
+          >
+            <Table<Task>
+              rowKey="id"
+              size="small"
+              columns={columns}
+              dataSource={data?.upcoming}
+              loading={isLoading}
+              pagination={false}
+              scroll={{ x: 560 }}
+              locale={{ emptyText: 'Nothing due this week' }}
+            />
+          </Card>
+        </Col>
+        <Col xs={24} xl={10}>
+          <Card title="Revenue vs profit, last 6 months" style={{ height: '100%' }} loading={isLoading}>
+            {data && <MonthlyChart data={data.monthly} />}
+          </Card>
+        </Col>
+      </Row>
+
+      <TaskFormModal open={taskOpen} onClose={() => setTaskOpen(false)} />
     </div>
   )
-} 
+}

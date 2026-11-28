@@ -249,13 +249,19 @@ export class InstituteRepository {
     id: number,
     updateData: Partial<Institute>,
   ): Promise<Institute | null> {
-    await this.instituteRepository.update(id, updateData);
+    // save() so the audit log sees before/after values
+    const existing = await this.instituteRepository.findOne({ where: { id } });
+    if (!existing) return null;
+    await this.instituteRepository.save(this.instituteRepository.merge(existing, updateData));
     return await this.findById(id);
   }
 
+  /** remove() (not delete()) so the audit log records the deletion. */
   async delete(id: number): Promise<boolean> {
-    const result = await this.instituteRepository.delete(id);
-    return result.affected > 0;
+    const existing = await this.instituteRepository.findOne({ where: { id } });
+    if (!existing) return false;
+    await this.instituteRepository.remove(existing);
+    return true;
   }
 
   async existsByName(name: string): Promise<boolean> {

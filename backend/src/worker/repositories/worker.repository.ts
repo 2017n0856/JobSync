@@ -3,104 +3,99 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { GetWorkerQueryDto } from '../domain/dtos/get-workers-query.dto';
 import { Worker } from '../domain/entities/worker.entity';
+import { Task } from '../../task/domain/entities/task.entity';
 
 @Injectable()
 export class WorkerRepository {
   constructor(
     @InjectRepository(Worker)
     private readonly workerRepository: Repository<Worker>,
+    @InjectRepository(Task)
+    private readonly taskRepository: Repository<Task>,
   ) {}
 
-  async create(workerData: Partial<Worker>): Promise<Worker> {
-    const worker = this.workerRepository.create(workerData);
-    return await this.workerRepository.save(worker);
+  async create(data: Partial<Worker>): Promise<Worker> {
+    const worker = await this.workerRepository.save(this.workerRepository.create(data));
+    return this.findById(worker.id);
   }
 
   async findById(id: number): Promise<Worker | null> {
-    return await this.workerRepository.findOne({
-      where: { id },
-      relations: ['institute'],
-    });
+    return this.workerRepository.findOne({ where: { id } });
   }
 
   async findByName(name: string): Promise<Worker | null> {
-    return await this.workerRepository.findOne({ where: { name } });
+    return this.workerRepository.findOne({ where: { name } });
   }
 
-  async findAll(
-    filters?: GetWorkerQueryDto,
-  ): Promise<{ workers: Worker[]; total: number; page: number; limit: number }> {
-    const queryBuilder = this.workerRepository
-      .createQueryBuilder('worker')
-      .leftJoinAndSelect('worker.institute', 'institute');
+  async findByPhone(phoneNumber: string): Promise<Worker | null> {
+    return this.workerRepository.findOne({ where: { phoneNumber } });
+  }
 
-    if (filters?.name) {
-      queryBuilder.where('LOWER(worker.name) LIKE LOWER(:name)', {
-        name: `%${filters.name}%`,
+  async findAll(filters: GetWorkerQueryDto = {}) {
+    const qb = this.workerRepository.createQueryBuilder('worker');
+
+    if (filters.name) {
+      qb.andWhere('worker.name ILIKE :name', { name: `%${filters.name}%` });
+    }
+    if (filters.country) {
+      qb.andWhere('worker.country::text ILIKE :country', { country: `%${filters.country}%` });
+    }
+    if (filters.specialty) {
+      qb.andWhere(
+        `EXISTS (SELECT 1 FROM unnest(worker.specialties) s WHERE s ILIKE :specialty)`,
+        { specialty: `%${filters.specialty}%` },
+      );
+    }
+
+    if (filters.domain) {
+      qb.andWhere(
+        `EXISTS (SELECT 1 FROM unnest(worker.domains) d WHERE d ILIKE :domain)`,
+        { domain: `%${filters.domain}%` },
+      );
+    }
+    if (filters.qualification) {
+      qb.andWhere('worker.qualification ILIKE :qualification', {
+        qualification: `%${filters.qualification}%`,
       });
     }
-
-    if (filters?.country) {
-      const clause = 'LOWER(worker.country::text) LIKE LOWER(:country)';
-      if (filters.name) {
-        queryBuilder.andWhere(clause, {
-          country: `%${filters.country}%`,
-        });
-      } else {
-        queryBuilder.where(clause, {
-          country: `%${filters.country}%`,
-        });
-      }
+    const active = filters.active ?? 'true';
+    if (active !== 'all') {
+      qb.andWhere('worker.isActive = :isActive', { isActive: active === 'true' });
+    }
+    if (filters.hasUnpaid) {
+      const exists = `EXISTS (SELECT 1 FROM task t WHERE t.worker_id = worker.id
+        AND t.worker_budget > t.worker_paid_amount AND t.status <> 'cancelled')`;
+      qb.andWhere(filters.hasUnpaid === 'true' ? exists : `NOT ${exists}`);
     }
 
-    if (filters?.instituteName) {
-      queryBuilder.andWhere(
-        'LOWER(institute.name) LIKE LOWER(:instituteName)',
-        {
-          instituteName: `%${filters.instituteName}%`,
-        },
-      );
-    }
-
-    if (filters?.specialty) {
-      const specialty = filters.specialty.toLowerCase();
-      // Convert both search term and specialties to lowercase strings and do substring matching
-      queryBuilder.andWhere(
-        `LOWER(CAST(worker.specialties AS text)) LIKE LOWER(:specialty)`,
-        { specialty: `%${specialty}%` }
-      );
-    }
-
-    const total = await queryBuilder.getCount();
-
-    const page = filters?.page && filters.page > 0 ? filters.page : 1;
-    const limit = filters?.limit && filters.limit > 0 ? Math.min(filters.limit, 100) : 10;
-    const offset = (page - 1) * limit;
-
-    const workers = await queryBuilder
+    const page = filters.page ?? 1;
+    const limit = filters.limit ?? 10;
+    const [workers, total] = await qb
       .orderBy('worker.name', 'ASC')
-      .skip(offset)
+      .skip((page - 1) * limit)
       .take(limit)
-      .getMany();
+      .getManyAndCount();
 
     return { workers, total, page, limit };
   }
 
-  async update(
-    id: number,
-    updateData: Partial<Worker>,
-  ): Promise<Worker | null> {
-    await this.workerRepository.update(id, updateData);
-    return await this.findById(id);
+  async update(id: number, data: Partial<Worker>): Promise<Worker | null> {
+    // save() (not update()) so column transformers run on the merged entity
+    const existing = await this.workerRepository.findOne({ where: { id } });
+    if (!existing) return null;
+    await this.workerRepository.save(this.workerRepository.merge(existing, data));
+    return this.findById(id);
   }
 
+  /** remove() (not delete()) so the audit log records the deletion. */
   async delete(id: number): Promise<boolean> {
-    const result = await this.workerRepository.delete(id);
-    return result.affected > 0;
+    const existing = await this.workerRepository.findOne({ where: { id } });
+    if (!existing) return false;
+    await this.workerRepository.remove(existing);
+    return true;
   }
 
-  async existsByName(name: string): Promise<boolean> {
-    const count = await this.workerRepository.count({ where: { name } });
-    return count > 0;
+  async countTasks(workerId: number): Promise<number> {
+    return this.taskRepository.count({ where: { workerId } });
   }
 }

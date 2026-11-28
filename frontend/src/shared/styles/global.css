@@ -185,3 +185,154 @@ p {
   background-color: #e0f5ff;
 }
 
+
+/* ---------- App shell (was styled-components) ---------- */
+
+.app-layout {
+  height: 100vh;
+  overflow: hidden;
+}
+
+.app-content {
+  margin: 24px 24px 24px 274px;
+  padding: 24px;
+  background: #fff;
+  border-radius: 8px;
+  overflow-y: auto;
+  height: calc(100vh - 48px);
+}
+
+.app-topbar {
+  display: flex;
+  justify-content: flex-end;
+  margin: -8px 0 8px;
+}
+
+.global-search-trigger {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px 4px 12px;
+  border: 1px solid #d9d9d9;
+  border-radius: 6px;
+  background: #fafafa;
+  color: #8c8c8c;
+  font-size: 13px;
+  cursor: pointer;
+  min-width: 200px;
+}
+.global-search-trigger:hover,
+.global-search-trigger:focus-visible {
+  border-color: #1677ff;
+  color: #595959;
+  outline: none;
+}
+.global-search-trigger kbd {
+  margin-left: auto;
+  padding: 0 6px;
+  border: 1px solid #e5e5e5;
+  border-radius: 4px;
+  background: #fff;
+  font-family: inherit;
+  font-size: 11px;
+}
+
+.sidebar.ant-layout-sider {
+  height: 100vh;
+  position: fixed;
+  left: 0;
+  top: 0;
+  z-index: 1000;
+}
+.sidebar .ant-layout-sider-children {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.sidebar-mobile-button {
+  position: fixed !important;
+  top: 16px;
+  left: 16px;
+  z-index: 1001;
+  display: none !important;
+}
+
+.sidebar-logo {
+  height: 64px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #fff;
+  font-size: 20px;
+  font-weight: bold;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.sidebar-user {
+  padding: 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  margin-top: auto;
+  position: sticky;
+  bottom: 0;
+  background: #001529;
+}
+
+.sidebar-user-info {
+  display: flex;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+@media (max-width: 768px) {
+  .sidebar.ant-layout-sider {
+    display: none;
+  }
+  .sidebar-mobile-button {
+    display: flex !important;
+  }
+  .app-content {
+    margin: 72px 12px 12px;
+    padding: 16px;
+    height: calc(100vh - 84px);
+  }
+  .app-topbar {
+    margin: 0 0 12px;
+  }
+  .global-search-trigger {
+    width: 100%;
+  }
+}
+
+/* ---------- Login ---------- */
+
+.login-page {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+  padding: 20px;
+}
+
+.login-card {
+  width: 100%;
+  max-width: 400px;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.1);
+  border-radius: 12px;
+}
+
+.login-form .ant-form-item {
+  margin-bottom: 24px;
+}
+
+/* ---------- Compact task table ---------- */
+
+.task-table .ant-table-thead > tr > th {
+  padding: 6px 8px !important;
+  font-size: 12px;
+}
+.task-table .ant-table-tbody > tr > td {
+  padding: 4px 8px !important;
+  font-size: 12px;
+}

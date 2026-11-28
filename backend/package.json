@@ -1,7 +1,7 @@
 {
   "name": "jobsync-backend",
   "version": "1.0.0",
-  "description": "JobSync Backend API with NestJS, PostgreSQL, and Redis",
+  "description": "JobSync Backend API with NestJS and PostgreSQL",
   "author": "",
   "private": true,
   "license": "UNLICENSED",
@@ -21,10 +21,11 @@
     "typeorm": "typeorm-ts-node-commonjs",
     "migration:generate": "npm run typeorm -- migration:generate -d ormconfig.ts",
     "migration:run": "npm run typeorm -- migration:run -d ormconfig.ts",
-    "migration:revert": "npm run typeorm -- migration:revert -d ormconfig.ts"
+    "migration:revert": "npm run typeorm -- migration:revert -d ormconfig.ts",
+    "admin:create": "ts-node -r tsconfig-paths/register scripts/create-admin.ts",
+    "migration:create": "npm run typeorm -- migration:create"
   },
   "dependencies": {
-    "@nestjs/cache-manager": "^2.1.0",
     "@nestjs/common": "^10.0.0",
     "@nestjs/config": "^3.1.0",
     "@nestjs/core": "^10.0.0",
@@ -36,8 +37,6 @@
     "@types/bcrypt": "^6.0.0",
     "bcrypt": "^6.0.0",
     "bcryptjs": "^2.4.3",
-    "cache-manager": "^5.2.0",
-    "cache-manager-redis-store": "^2.0.0",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.0",
     "dotenv": "^17.2.1",
@@ -45,7 +44,6 @@
     "passport-jwt": "^4.0.1",
     "passport-local": "^1.0.0",
     "pg": "^8.11.0",
-    "redis": "^4.6.0",
     "reflect-metadata": "^0.1.13",
     "rxjs": "^7.8.1",
     "typeorm": "^0.3.17"

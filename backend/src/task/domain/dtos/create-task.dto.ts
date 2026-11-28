@@ -3,120 +3,99 @@ import {
   IsString,
   IsEnum,
   IsNumber,
+  IsInt,
   IsDateString,
-  IsJSON,
+  IsObject,
+  Matches,
+  Min,
   MinLength,
   MaxLength,
 } from 'class-validator';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { TaskType } from '../../../common/enums/task-type.enum';
+import { TaskStatus } from '../../../common/enums/task-status.enum';
 
 export class CreateTaskDto {
-  @ApiProperty({
-    description: 'Task name',
-    example: 'Financial Report Analysis',
-    minLength: 2,
-    maxLength: 255,
-  })
+  @ApiProperty({ example: 'Quiz Leading Innovation and Change' })
   @IsString()
   @MinLength(2)
   @MaxLength(255)
   name: string;
 
-  @ApiPropertyOptional({
-    description: 'Detailed task description',
-    example:
-      'Analyze quarterly financial reports and provide insights on revenue trends',
-  })
+  @ApiPropertyOptional()
   @IsString()
   @IsOptional()
   description?: string;
 
+  @ApiProperty({ example: 'Assignment', description: 'Must be one of the task types in Settings' })
+  @IsString()
+  @MinLength(1)
+  @MaxLength(50)
+  taskType: string;
+
   @ApiPropertyOptional({
-    description: 'Task deadline time (HH:MM:SS format)',
-    example: '17:00:00',
+    enum: TaskStatus,
+    description: 'Defaults to "assigned" if a worker is set, otherwise "pending"',
   })
+  @IsEnum(TaskStatus)
+  @IsOptional()
+  status?: TaskStatus;
+
+  @ApiPropertyOptional({ example: '2026-12-01' })
   @IsDateString()
   @IsOptional()
-  deadlineTime?: string;
+  deadlineDate?: string | null;
 
-  @ApiPropertyOptional({
-    description: 'Task deadline date (YYYY-MM-DD format)',
-    example: '2024-12-31',
-  })
+  @ApiPropertyOptional({ example: '23:59' })
+  @Matches(/^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/, { message: 'deadlineTime must be HH:mm' })
+  @IsOptional()
+  deadlineTime?: string | null;
+
+  @ApiPropertyOptional({ example: '2026-11-30' })
   @IsDateString()
   @IsOptional()
-  deadlineDate?: string;
+  submittedOnDate?: string | null;
 
-  @ApiPropertyOptional({
-    description: 'Date when task was submitted (YYYY-MM-DD format)',
-    example: '2024-12-25',
-  })
-  @IsDateString()
+  @ApiPropertyOptional({ description: "Charge, in the client's currency", example: 20 })
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
   @IsOptional()
-  submittedOnDate?: string;
+  amount?: number;
 
   @ApiPropertyOptional({
-    description: 'Agreed payment amount from client',
-    example: 500.0,
+    description: "Received from the client so far, in the client's currency (0 or empty = nothing yet)",
+    example: 10,
   })
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
   @IsOptional()
-  clientPaymentDecided?: number;
+  receivedAmount?: number;
 
-  @ApiPropertyOptional({
-    description: 'Actual payment made by client',
-    example: 500.0,
-  })
-  @IsNumber()
+  @ApiPropertyOptional({ description: "Worker budget, in the worker's currency", example: 3500 })
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
   @IsOptional()
-  clientPaymentMade?: number;
+  workerBudget?: number;
 
   @ApiPropertyOptional({
-    description: 'Agreed payment amount to worker',
-    example: 400.0,
+    description: "Paid to the worker so far, in the worker's currency (0 or empty = nothing yet)",
   })
-  @IsNumber()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
   @IsOptional()
-  workerPaymentDecided?: number;
+  workerPaidAmount?: number;
 
-  @ApiPropertyOptional({
-    description: 'Actual payment made to worker',
-    example: 400.0,
-  })
-  @IsNumber()
+  @ApiPropertyOptional()
+  @IsInt()
   @IsOptional()
-  workerPaymentMade?: number;
+  clientId?: number | null;
 
-  @ApiPropertyOptional({
-    description: 'ID of the client this task belongs to',
-    example: 1,
-  })
-  @IsNumber()
+  @ApiPropertyOptional()
+  @IsInt()
   @IsOptional()
-  clientId?: number;
+  workerId?: number | null;
 
-  @ApiPropertyOptional({
-    description: 'ID of the worker assigned to this task',
-    example: 1,
-  })
-  @IsNumber()
-  @IsOptional()
-  workerId?: number;
-
-  @ApiProperty({
-    description: 'Type of task',
-    enum: TaskType,
-    example: TaskType.ASSIGNMENT,
-  })
-  @IsEnum(TaskType)
-  taskType: TaskType;
-
-  @ApiPropertyOptional({
-    description: 'Additional metadata as JSON',
-    example: { priority: 'High', complexity: 'Medium', estimatedHours: 8 },
-  })
-  @IsJSON()
+  @ApiPropertyOptional({ type: Object })
+  @IsObject()
   @IsOptional()
   metadata?: Record<string, any>;
 }

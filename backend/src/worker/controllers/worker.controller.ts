@@ -9,23 +9,25 @@ import {
   Query,
   ParseIntPipe,
   UseGuards,
+  HttpCode,
+  HttpStatus,
 } from '@nestjs/common';
 import {
   ApiTags,
   ApiOperation,
   ApiResponse,
   ApiParam,
-  ApiQuery,
   ApiBearerAuth,
 } from '@nestjs/swagger';
-
 import { WorkerService } from '../services/worker.service';
 import { CreateWorkerDto } from '../domain/dtos/create-worker.dto';
 import { UpdateWorkerDto } from '../domain/dtos/update-worker.dto';
 import { GetWorkerQueryDto } from '../domain/dtos/get-workers-query.dto';
-import { WorkerResponseDto } from '../domain/dtos/worker-response.dto';
 import { Worker } from '../domain/entities/worker.entity';
+import { TaskStatsService } from '../../task/services/task-stats.service';
+import { TaskSummaryDto } from '../../task/domain/dtos/task-summary.dto';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
+import { RolesGuard } from '../../common/guards/roles.guard';
 import { HttpMethodGuard } from '../../common/guards/http-method.guard';
 import { Roles } from '../../common/decorators/roles.decorator';
 import { Role } from '../../users/domain/enums/role.enum';
@@ -33,189 +35,71 @@ import { Role } from '../../users/domain/enums/role.enum';
 @ApiTags('Worker')
 @ApiBearerAuth()
 @Controller('worker')
-@UseGuards(JwtAuthGuard, HttpMethodGuard)
+@UseGuards(JwtAuthGuard, RolesGuard, HttpMethodGuard)
 export class WorkerController {
-  constructor(private readonly workerService: WorkerService) {}
+  constructor(
+    private readonly workerService: WorkerService,
+    private readonly taskStats: TaskStatsService,
+  ) {}
 
   @Post()
   @Roles(Role.ADMIN)
-  @ApiOperation({
-    summary: 'Create a new worker',
-    description:
-      'Creates a new worker with the provided information. Worker names must be unique.',
-  })
-  @ApiResponse({
-    status: 201,
-    description: 'Worker created successfully',
-    type: WorkerResponseDto,
-    content: {
-      'application/json': {
-        example: WorkerResponseDto.example(),
-      },
-    },
-  })
-  @ApiResponse({
-    status: 409,
-    description: 'Worker with this name already exists',
-  })
-  @ApiResponse({ status: 400, description: 'Invalid input data' })
-  async create(
-    @Body() createWorkerDto: CreateWorkerDto,
-  ): Promise<WorkerResponseDto> {
-    const worker = await this.workerService.create(createWorkerDto);
-    return this.mapToResponseDto(worker);
+  @ApiOperation({ summary: 'Create a worker' })
+  @ApiResponse({ status: 409, description: 'Worker name already exists' })
+  async create(@Body() dto: CreateWorkerDto): Promise<Worker> {
+    return this.workerService.create(dto);
   }
 
   @Get()
-  @ApiOperation({
-    summary: 'Get all workers with optional filters and pagination',
-    description:
-      'Retrieves a list of all workers. Supports filtering by name, country (case-insensitive substring), institute name, and specialty (exact, case-insensitive).',
-  })
-  @ApiQuery({
-    name: 'name',
-    required: false,
-    description: 'Filter by worker name (case-insensitive substring)',
-    example: 'Jane',
-  })
-  @ApiQuery({
-    name: 'country',
-    required: false,
-    description: 'Filter by country (case-insensitive substring)',
-    example: 'United',
-  })
-  @ApiQuery({
-    name: 'instituteName',
-    required: false,
-    description: 'Filter by institute name (case-insensitive substring)',
-    example: 'University',
-  })
-  @ApiQuery({
-    name: 'specialty',
-    required: false,
-    description: 'Filter by single specialty (exact match, case-insensitive)',
-    example: 'FINANCE',
-  })
-  @ApiQuery({
-    name: 'page',
-    required: false,
-    description: 'Page number (default: 1)',
-    type: Number,
-  })
-  @ApiQuery({
-    name: 'limit',
-    required: false,
-    description: 'Items per page (default: 10, max: 100)',
-    type: Number,
-  })
-  @ApiResponse({
-    status: 200,
-    description: 'List of workers retrieved successfully',
-    type: [WorkerResponseDto],
-    content: {
-      'application/json': {
-        example: [WorkerResponseDto.example()],
-      },
-    },
-  })
-  async findAll(
-    @Query() filters: GetWorkerQueryDto,
-  ): Promise<{ workers: WorkerResponseDto[]; total: number; page: number; limit: number }> {
-    const result = await this.workerService.findAll(filters);
-    return {
-      workers: result.workers.map((worker) => this.mapToResponseDto(worker)),
-      total: result.total,
-      page: result.page,
-      limit: result.limit,
-    };
+  @ApiOperation({ summary: 'List workers with filters and pagination' })
+  async findAll(@Query() filters: GetWorkerQueryDto) {
+    return this.workerService.findAll(filters);
   }
 
   @Get(':id')
-  @ApiOperation({
-    summary: 'Get a worker by ID',
-    description: 'Retrieves a specific worker by their unique identifier.',
-  })
-  @ApiParam({ name: 'id', description: 'Worker ID', example: 1 })
-  @ApiResponse({
-    status: 200,
-    description: 'Worker found successfully',
-    type: WorkerResponseDto,
-    content: {
-      'application/json': {
-        example: WorkerResponseDto.example(),
-      },
-    },
-  })
+  @ApiOperation({ summary: 'Get a worker' })
+  @ApiParam({ name: 'id' })
   @ApiResponse({ status: 404, description: 'Worker not found' })
-  async findById(
+  async findById(@Param('id', ParseIntPipe) id: number): Promise<Worker> {
+    return this.workerService.findById(id);
+  }
+
+  @Get(':id/summary')
+  @ApiOperation({ summary: 'Totals for this worker: tasks, budget, paid, unpaid, on-time rate' })
+  @ApiParam({ name: 'id' })
+  @ApiResponse({ status: 200, type: TaskSummaryDto })
+  async summary(@Param('id', ParseIntPipe) id: number): Promise<TaskSummaryDto> {
+    await this.workerService.findById(id);
+    return this.taskStats.summary({ workerId: id });
+  }
+
+  @Get(':id/bank-details')
+  @Roles(Role.ADMIN)
+  @ApiOperation({ summary: 'Get decrypted bank details (admin only)' })
+  @ApiParam({ name: 'id' })
+  async getBankDetails(
     @Param('id', ParseIntPipe) id: number,
-  ): Promise<WorkerResponseDto> {
-    const worker = await this.workerService.findById(id);
-    return this.mapToResponseDto(worker);
+  ): Promise<{ bankDetails?: string }> {
+    return this.workerService.getBankDetails(id);
   }
 
   @Put(':id')
   @Roles(Role.ADMIN, Role.EDITOR)
-  @ApiOperation({
-    summary: 'Update a worker by ID',
-    description:
-      'Updates an existing worker with the provided information. Worker names must remain unique.',
-  })
-  @ApiParam({ name: 'id', description: 'Worker ID', example: 1 })
-  @ApiResponse({
-    status: 200,
-    description: 'Worker updated successfully',
-    type: WorkerResponseDto,
-    content: {
-      'application/json': {
-        example: WorkerResponseDto.example(),
-      },
-    },
-  })
-  @ApiResponse({ status: 404, description: 'Worker not found' })
-  @ApiResponse({
-    status: 409,
-    description: 'Worker with this name already exists',
-  })
-  @ApiResponse({ status: 400, description: 'Invalid input data' })
+  @ApiOperation({ summary: 'Update a worker' })
+  @ApiParam({ name: 'id' })
   async update(
     @Param('id', ParseIntPipe) id: number,
-    @Body() updateWorkerDto: UpdateWorkerDto,
-  ): Promise<WorkerResponseDto> {
-    const worker = await this.workerService.update(id, updateWorkerDto);
-    return this.mapToResponseDto(worker);
+    @Body() dto: UpdateWorkerDto,
+  ): Promise<Worker> {
+    return this.workerService.update(id, dto);
   }
 
   @Delete(':id')
   @Roles(Role.ADMIN)
-  @ApiOperation({
-    summary: 'Delete a worker by ID',
-    description: 'Permanently deletes a worker and all associated data.',
-  })
-  @ApiParam({ name: 'id', description: 'Worker ID', example: 1 })
-  @ApiResponse({ status: 200, description: 'Worker deleted successfully' })
-  @ApiResponse({ status: 404, description: 'Worker not found' })
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Delete a worker (blocked if the worker has tasks)' })
+  @ApiParam({ name: 'id' })
   async delete(@Param('id', ParseIntPipe) id: number): Promise<void> {
     await this.workerService.delete(id);
-  }
-
-  private mapToResponseDto(worker: Worker): WorkerResponseDto {
-    return {
-      id: worker.id,
-      name: worker.name,
-      country: worker.country,
-      phoneNumber: worker.phoneNumber,
-      email: worker.email,
-      currency: worker.currency,
-      instituteId: worker.instituteId,
-      institute: worker.institute
-        ? {
-            id: worker.institute.id,
-            name: worker.institute.name,
-          }
-        : undefined,
-      metadata: worker.metadata,
-      specialties: worker.specialties,
-    };
   }
 }

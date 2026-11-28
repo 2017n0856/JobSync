@@ -8,4 +8,5 @@ export enum Currency {
   EUR = 'EUR',
   KWD = 'KWD',
   AED = 'AED',
+  PLN = 'PLN',
 }

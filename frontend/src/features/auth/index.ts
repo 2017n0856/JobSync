@@ -1,7 +1,7 @@
 // Components
 export { default as LoginScreen } from './components/LoginScreen'
-export { default as SignupScreen } from './components/SignupScreen'
 export { default as ProtectedRoute } from './components/ProtectedRoute'
+export { default as GuestRoute } from './components/GuestRoute'
 
 // Hooks
 export { useAuthRedirect } from './hooks/useAuthRedirect'

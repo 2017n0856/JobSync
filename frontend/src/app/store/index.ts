@@ -1,13 +1,1 @@
 export * from './authStore'
-export * from './clientStore'
-export * from './instituteStore'
-export * from './taskStore'
-export * from './workerStore'
-
-export type { Client, ClientListResponse, ClientFilters } from '../../shared/types/client'
-export type { Institute, InstituteListResponse, InstituteFilters } from '../../shared/types/institute'
-export type { Worker, WorkerListResponse, WorkerFilters } from '../../shared/types/worker'
-export type { CreateClientData, UpdateClientData } from '../../features/clients/services/clientService'
-export type { CreateInstituteData, UpdateInstituteData } from '../../features/institutes/services/instituteService'
-export type { CreateWorkerData, UpdateWorkerData } from '../../features/workers/services/workerService'
-export type { Task, TaskListResponse, TaskFilters, CreateTaskData, UpdateTaskData } from '../../features/tasks/services/taskService' 
